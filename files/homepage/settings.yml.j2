@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-title: Homelab
+title: {{ 'Wyse5070' if device_name == 'wyse5070' else 'Pi 5' }} Homepage
 headerStyle: clean
 useEqualHeights: true
 hideVersion: false

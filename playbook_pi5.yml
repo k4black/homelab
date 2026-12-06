@@ -246,6 +246,41 @@
             - storage_mountpoint.rc != 0
             - mount_result.rc | default(1) != 0
 
+    - name: Allow Homepage to read Pi 5 Netdata
+      community.general.ufw:
+        rule: allow
+        from_ip: "{{ pi5_docker_network_subnet }}"
+        port: '19999'
+        proto: tcp
+        comment: Pi 5 Docker metrics
+      become: true
+      when: not (testing | default(false) | bool)
+      tags: [docker]
+
+    - name: Allow the configured notebook to reach the direct web ports
+      community.general.ufw:
+        rule: allow
+        route: true
+        interface_in: tailscale0
+        from_ip: "{{ transmission_rpc_client_ipv4 }}/32"
+        to_ip: "{{ pi5_docker_network_subnet }}"
+        port: "{{ item }}"
+        proto: tcp
+        comment: Notebook web access
+      loop: ['9091', '8053']
+      become: true
+      no_log: true
+      when:
+        - not (testing | default(false) | bool)
+        - transmission_rpc_client_ipv4 | length > 0
+      tags: [docker]
+
+    - name: Set up Wyse5070 torrent storage
+      ansible.builtin.import_tasks: tasks/pi5_wyse_torrent_mount.yml
+      become: true
+      when: not (testing | default(false) | bool)
+      tags: [docker, storage]
+
     # Pi 5 ships with memory cgroup disabled; docker can't report container memory
     # until it's enabled. Appends args to /boot/firmware/cmdline.txt (single-line file)
     # only when missing — requires a reboot to take effect.
@@ -418,7 +453,6 @@
           files/pi5/pihole-adlists.list: "pihole/adlists.list"
           files/pi5/pihole-custom.list.j2: "pihole/custom.list"
           files/pi5/traefik-config.yml.j2: "traefik-config.yml"
-          files/pi5/traefik-dynamic.yml.j2: "traefik-dynamic.yml"
           files/pi5/homepage-docker.yaml.j2: "homepage-config/docker.yaml"
           files/homepage/settings.yml.j2: "homepage-config/settings.yaml"
           files/pi5/homepage-services.yaml.j2: "homepage-config/services.yaml"
@@ -431,6 +465,7 @@
           files/pi5/netdata-pihole.conf: "netdata-config/go.d/pihole.conf"
         containers_setup_secret_templates:
           files/pi5/compose.env.j2: ".env"
+          files/pi5/traefik-dynamic.yml.j2: "traefik-dynamic.yml"
           # Hermes' HERMES_HOME (data dir, not configs dir), so it sits at
           # /opt/data/config.yaml in the container. Holds the Todoist token.
           files/pi5/hermes-config.yaml.j2: "../data/hermes/config.yaml"

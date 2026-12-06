@@ -104,7 +104,8 @@ On a new Mac, run the MacBook playbook first: the Pi 5 and VPS playbooks read `~
    - Internet -> Permit Access -> Port Sharing: TCP `pi5_ssh_port` to Pi 5.
    - Internet -> Permit Access -> DynDNS: update URL
      `https://www.duckdns.org/update?domains=[DOMAIN]&token=[TOKEN]&ip=<ipaddr>&ipv6=<ip6addr>`.
-4. Run the Pi 5 playbook.
+4. Set `pihole_password` in BWS for the Pi-hole web interface and its Homepage widget.
+5. Run the Pi 5 playbook.
 
 ### Dell Wyse 5070
 
@@ -113,7 +114,7 @@ Reserve a LAN address. Use `wyse5070` in inventory and resolve it on the control
 If needed, supply the bootstrap address with `-e ansible_host=[WYSE5070_LAN_IP]`.
 Keep port 53 free for Pi-hole and use independent DNS for Debian.
 
-Store `de_pihole_password` in BWS. The playbook reuses the shared Tailscale OAuth client.
+The playbook uses the shared `pihole_password` and Tailscale OAuth client from BWS.
 Enable MagicDNS and HTTPS in Tailscale for private Home Assistant and Homepage access.
 After the first run, approve the `wyse5070` exit node in the Tailscale admin console.
 Check the private URLs with `sudo docker exec tailscale tailscale serve status`.
@@ -160,6 +161,25 @@ sudo docker compose exec otbr ot-ctl thread start
   Rerun the playbook after a LAN prefix or default gateway change.
 - If a network manager controls router advertisements, configure it to accept them with IPv6 forwarding active. Check device reports after a reboot with the exit node enabled.
 - Keep encrypted copies of `/srv/data/home-assistant` and the Matter, OTBR, Pi-hole and Tailscale volumes off the Wyse. Keep the Thread dataset and recovery credentials private.
+
+### Wyse5070 torrent storage
+
+Wyse5070 shares `/srv/data/wyse-torrents` on its SSD over SMB. The firewall permits only the Pi 5 Tailscale address.
+Tailscale supplies device authentication and encryption for this share.
+
+1. Run `ansible-playbook playbook_wyse5070.yml --tags storage`.
+2. Run `ansible-playbook playbook_pi5.yml --tags docker`.
+3. In Transmission on Pi 5, select `/wyse5070/torrents` as the download directory for a torrent.
+
+Pi 5 mounts the share on first access. Transmission uses Pi 5's internet connection for tracker and peer traffic.
+Pi 5 resolves the Wyse5070 hostname with MagicDNS. It uses its existing DNS configuration for other domains.
+Keep the existing `/data` paths for Radarr and Sonarr. Hardlinks cannot cross from the SMB share to the Pi 5 disk.
+The share uses free space on the Wyse5070 system disk. Check its free space before you start a large download.
+For remote Transmission access, store the notebook's Tailscale IPv4 address as `transmission_rpc_client_ipv4` in BWS.
+Open `https://pi5.[TAILNET].ts.net/transmission` from that notebook. Port 9091 also works.
+Open `https://pi5.[TAILNET].ts.net/pihole` for Pi-hole. Port 8053 also works.
+The Pi 5 MagicDNS hostname redirects HTTP requests on port 80 to HTTPS.
+Traefik discovers the routes from Docker labels on Homepage, Transmission, and Pi-hole.
 
 ### Hermes (Pi 5)
 
@@ -266,8 +286,8 @@ after its required binaries are installed. Both repository checkouts preserve lo
 yamllint . && ansible-lint
 ```
 
-`.github/workflows/test.yml` lints, runs each playbook with `testing=true` plus an
-idempotence check, and checks the Tailscale OAuth client. Jobs with secrets wait for
+`.github/workflows/test.yml` lints the repository and checks the Tailscale OAuth client.
+It also checks idempotence for the MacBook, Pi 5 and VPS playbooks with `testing=true`. Jobs with secrets wait for
 approval of the `bws` environment.
 
 The macOS job runs `python tests/check_dock_restart.py` after provisioning.

@@ -7,7 +7,7 @@ x-service: &service
 services:
   home-assistant:
     <<: *service
-    image: ghcr.io/home-assistant/home-assistant:2026.11.3
+    image: ghcr.io/home-assistant/home-assistant:2026.12.0
     environment:
       TZ: {{ timezone }}
     volumes:
@@ -42,7 +42,7 @@ services:
 {% endif %}
   pihole:
     <<: *service
-    image: pihole/pihole:2026.09.0
+    image: pihole/pihole:2026.11.0
     environment:
       TZ: {{ timezone }}
       FTLCONF_webserver_api_password: ${DE_PIHOLE_PASSWORD:?Set DE_PIHOLE_PASSWORD}
@@ -89,7 +89,7 @@ services:
 
   glances:
     <<: *service
-    image: nicolargo/glances:4.5.7-full
+    image: nicolargo/glances:4.5.10-full
     pid: host
     environment:
       GLANCES_OPT: "-w -B 127.0.0.1 -t 10 --disable-plugin sensors,smart,raid,hddtemp,wifi,gpu,ports,irq,folders,amps"
@@ -105,7 +105,7 @@ services:
 
   netdata:
     <<: *service
-    image: netdata/netdata:v2.12.0
+    image: netdata/netdata:v2.13.0
     hostname: {{ device_name }}
     environment:
       DISABLE_TELEMETRY: '1'

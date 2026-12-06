@@ -1,0 +1,14 @@
+[global]
+    server role = standalone server
+    smb ports = 445
+    disable netbios = yes
+    server min protocol = SMB3_11
+    hosts allow = {{ pi5_tailscale_ipv4 }}
+    map to guest = Bad User
+
+[torrents]
+    path = /srv/data/wyse-torrents
+    guest only = yes
+    guest ok = yes
+    read only = no
+    browseable = no

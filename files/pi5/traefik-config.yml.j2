@@ -27,6 +27,11 @@ entryPoints:
         # Wildcard cert from the cf resolver is the default for any TLS connection
         # (see tls.stores.default.defaultGeneratedCert in dynamic.yml).
         certResolver: cf
+  pihole-direct:
+    address: ":8053"
+    http:
+      middlewares:
+        - internal-only@file
 
 certificatesResolvers:
   # Cloudflare DNS-01 — issues a wildcard *.pi5.{{ domain }} + apex cert without

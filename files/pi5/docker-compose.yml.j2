@@ -1,4 +1,5 @@
 # {{ ansible_managed }}
+{% set magicdns_host = device_name ~ '.' ~ tailscale_tailnet_name ~ '.ts.net' %}
 
 networks:
   default:
@@ -46,7 +47,7 @@ services:
 
   ### Reverse Proxy ###
   traefik:
-    image: traefik:v3.7.13
+    image: traefik:v3.8.0
     container_name: traefik
     hostname: traefik.pi5.{{ domain }}
     environment:
@@ -57,6 +58,7 @@ services:
       - "80:80"
       - "443:443"
       - "8080:8080"
+      - "8053:8053"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - {{ containers_setup_configs_dir }}/traefik-config.yml:/etc/traefik/traefik.yml:ro
@@ -109,7 +111,7 @@ services:
     restart: unless-stopped
 
   cloudflare-ddns:
-    image: favonia/cloudflare-ddns:1.17.1
+    image: favonia/cloudflare-ddns:1.18.0
     container_name: cloudflare-ddns
     environment:
       CF_API_TOKEN: ${CLOUDFLARE_API_TOKEN}
@@ -125,13 +127,14 @@ services:
 
   # TODO: thing about unbound to resolve DNS and not send it to the google etc
   pihole:
-    image: pihole/pihole:2026.09.0
+    image: pihole/pihole:2026.11.0
     container_name: pihole
     environment:
       PUID: 1000
       PGID: 1000
       TZ: {{ timezone }}
-      FTLCONF_webserver_api_password: ''  # no password
+      FTLCONF_webserver_api_password: ${PI5_PIHOLE_PASSWORD}
+      FTLCONF_webserver_paths_prefix: /pihole
       FTLCONF_dns_listeningMode: 'ALL'
       FTLCONF_dns_upstreams: "1.1.1.1;8.8.8.8"
       # Pi-hole v6 does NOT read /etc/dnsmasq.d unless this is set, so the
@@ -143,7 +146,6 @@ services:
     ports:
       - "53:53/tcp"
       - "53:53/udp"
-      - "8053:80/tcp"  # custom port for web interface
     volumes:
       - {{ containers_setup_configs_dir }}/pihole/:/etc/pihole/:rw
       - {{ containers_setup_configs_dir }}/pihole-dnsmasq.d:/etc/dnsmasq.d/:rw
@@ -154,22 +156,24 @@ services:
       - "traefik.http.routers.pihole.entrypoints=websecure"
       - "traefik.http.routers.pihole.tls=true"
       - "traefik.http.routers.pihole.tls.certresolver=cf"
+      - "traefik.http.routers.pihole.middlewares=pihole-admin@file,pihole-prefix@file"
       - "traefik.http.routers.pihole.service=pihole"
       - "traefik.http.services.pihole.loadbalancer.server.port=80"
       # HTTP counterpart redirects to HTTPS.
       - "traefik.http.routers.pihole-http.rule=Host(`pihole.pi5.{{ domain }}`)"
       - "traefik.http.routers.pihole-http.entrypoints=web"
       - "traefik.http.routers.pihole-http.middlewares=https-redirect@file"
-      - homepage.group=Services
+      - "traefik.http.routers.pihole-ts.rule=Host(`{{ magicdns_host }}`) && (Path(`/pihole`) || PathPrefix(`/pihole/`))"
+      - "traefik.http.routers.pihole-ts.entrypoints=websecure"
+      - "traefik.http.routers.pihole-ts.tls.certresolver=ts"
+      - "traefik.http.routers.pihole-ts.middlewares=pihole-admin@file,pihole-prefix@file"
+      - "traefik.http.routers.pihole-ts.service=pihole"
+      - "traefik.http.routers.pihole-direct.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.pihole-direct.entrypoints=pihole-direct"
+      - "traefik.http.routers.pihole-direct.middlewares=pihole-admin@file,pihole-prefix@file"
+      - "traefik.http.routers.pihole-direct.service=pihole"
       - homepage.name=Pi-hole
-      - homepage.icon=pi-hole
-      - homepage.href=http://homepage_host:8053/admin
-      - homepage.statusStyle=basic
       - homepage.ping=http://pihole:80
-      - homepage.widget.type=pihole
-      - homepage.widget.url=http://pihole:80
-      - homepage.widget.version=6
-      - homepage.widget.key=
     networks:
       default:
         ipv4_address: {{ pi5_docker_network_pihole_ip }}
@@ -189,6 +193,7 @@ services:
       PGID: 1000
       TZ: {{ timezone }}
       HOMEPAGE_ALLOWED_HOSTS: "*"
+      HOMEPAGE_VAR_PI5_PIHOLE_PASSWORD: ${PI5_PIHOLE_PASSWORD}
     # Lets server-side widget calls reach host-network containers (netdata) via the bridge gateway.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -212,11 +217,15 @@ services:
       - "traefik.http.routers.homepage-http.entrypoints=web"
       - "traefik.http.routers.homepage-http.middlewares=https-redirect@file"
       # HTTPS via the Tailscale resolver for the MagicDNS hostname (no wildcards on .ts.net).
-      - "traefik.http.routers.homepage-ts.rule=Host(`{{ device_name }}.{{ tailscale_tailnet_name }}.ts.net`)"
+      - "traefik.http.routers.homepage-ts.rule=Host(`{{ magicdns_host }}`)"
       - "traefik.http.routers.homepage-ts.entrypoints=websecure"
       - "traefik.http.routers.homepage-ts.tls=true"
       - "traefik.http.routers.homepage-ts.tls.certresolver=ts"
       - "traefik.http.routers.homepage-ts.service=homepage"
+      - "traefik.http.routers.homepage-ts-http.rule=Host(`{{ magicdns_host }}`)"
+      - "traefik.http.routers.homepage-ts-http.entrypoints=web"
+      - "traefik.http.routers.homepage-ts-http.middlewares=https-redirect@file"
+      - "traefik.http.routers.homepage-ts-http.service=noop@internal"
       # Catch-all on :80 (low priority) so bare hostnames like http://pi5/ and
       # http://pi5.local/ still land on the dashboard without a cert warning.
       - "traefik.http.routers.homepage-fallback.rule=PathPrefix(`/`)"
@@ -344,7 +353,7 @@ services:
   # No auth by default — relies on LAN/VPN gating. To set a password later,
   # visit Settings > General in the UI.
   prowlarr:
-    image: linuxserver/prowlarr:2.6.5
+    image: linuxserver/prowlarr:3.1.0
     container_name: prowlarr
     environment:
       PUID: 1000
@@ -375,7 +384,7 @@ services:
   # Transmission's /downloads view happens via Radarr's Remote Path Mapping
   # configured in tasks/configure_arr_stack.yml.
   radarr:
-    image: linuxserver/radarr:6.4.4
+    image: linuxserver/radarr:7.0.3
     container_name: radarr
     environment:
       PUID: 1000
@@ -457,7 +466,7 @@ services:
 
   ### AI ###
   hermes:
-    image: nousresearch/hermes-agent:v2026.9.24
+    image: nousresearch/hermes-agent:v0.23.6
     container_name: hermes
     environment:
       TZ: {{ timezone }}
@@ -601,7 +610,7 @@ services:
   # Hardlinks from /data/torrents/* into /data/media/* are atomic because every
   # container sees them as a single mount.
   transmission:
-    image: linuxserver/transmission:4.1.3
+    image: linuxserver/transmission:4.1.4
     container_name: transmission
     environment:
       PUID: 1000
@@ -612,10 +621,8 @@ services:
       # hardlink/delete Transmission's downloads.
       UMASK: "002"
       # Transmission 4.x still IP-filters even when rpc-whitelist-enabled is
-      # false (undocumented anti-DNS-rebinding behaviour, log line "IP not
-      # whitelisted"). Explicitly allow loopback + docker bridges + LAN here so
-      # Radarr/Sonarr (sibling containers on the bridge) can reach the RPC.
-      WHITELIST: "127.0.0.1,10.*.*.*,172.16.*.*,172.17.*.*,172.18.*.*,192.168.*.*"
+      # false. Allow the local services and the configured notebook address.
+      WHITELIST: "127.0.0.1,10.*.*.*,172.16.*.*,172.17.*.*,172.18.*.*,192.168.*.*{{ ',' ~ transmission_rpc_client_ipv4 if transmission_rpc_client_ipv4 else '' }}"
       # Disable the Host-header rebinding check too — RPC is LAN/VPN-gated and
       # UFW blocks :9091 from the public internet, so this is acceptable.
       HOST_WHITELIST: "*"
@@ -626,7 +633,23 @@ services:
     volumes:
       - {{ containers_setup_configs_dir }}/transmission-config:/config
       - /mnt/storage:/data
+{% if (wyse_torrent_mount | default({})).get('stat', {}).get('isdir', false) %}
+      - type: bind
+        source: /mnt/wyse5070
+        target: /wyse5070
+        bind:
+          propagation: rslave
+          create_host_path: false
+{% endif %}
     labels:
+{% if transmission_rpc_client_ipv4 %}
+      - "traefik.enable=true"
+      - "traefik.http.routers.transmission-ts.rule=Host(`{{ magicdns_host }}`) && (Path(`/transmission`) || PathPrefix(`/transmission/`))"
+      - "traefik.http.routers.transmission-ts.entrypoints=websecure"
+      - "traefik.http.routers.transmission-ts.tls.certresolver=ts"
+      - "traefik.http.routers.transmission-ts.middlewares=transmission-notebook@file,transmission-web@file"
+      - "traefik.http.services.transmission-ts.loadbalancer.server.port=9091"
+{% endif %}
       - homepage.group=Media
       - homepage.name=Transmission
       - homepage.icon=transmission
@@ -644,7 +667,7 @@ services:
 
   ### Metrics ###
   glances:
-    image: nicolargo/glances:4.5.7-full
+    image: nicolargo/glances:4.5.10-full
     container_name: glances
     pid: host
     environment:
@@ -673,7 +696,7 @@ services:
     restart: unless-stopped
 
   netdata:
-    image: netdata/netdata:v2.12.0
+    image: netdata/netdata:v2.13.0
     container_name: netdata
     hostname: {{ device_name }}
     pid: host
@@ -685,6 +708,7 @@ services:
       - apparmor:unconfined
     environment:
       - DISABLE_TELEMETRY=1
+      - PI5_PIHOLE_PASSWORD=${PI5_PIHOLE_PASSWORD}
     volumes:
       - {{ containers_setup_configs_dir }}/netdata-config/netdata.conf:/etc/netdata/netdata.conf:ro
       - {{ containers_setup_configs_dir }}/netdata-config/stream.conf:/etc/netdata/stream.conf:ro

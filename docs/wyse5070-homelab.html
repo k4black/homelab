@@ -127,15 +127,15 @@ footer { border-top:1px solid var(--line); padding-block:1.2rem; color:var(--mut
 <figcaption id="topology-title">Network topology and service placement</figcaption>
 <p class="topo-scroll-hint">Scroll the diagram to see all three hosts.</p>
 <div class="topo-viewport" tabindex="0" role="region" aria-label="Scrollable homelab network diagram">
-<svg class="topology" viewBox="0 0 1024 667" role="group" aria-labelledby="map-title map-desc" xmlns="http://www.w3.org/2000/svg">
+<svg class="topology" viewBox="0 0 1024 710" role="group" aria-labelledby="map-title map-desc" xmlns="http://www.w3.org/2000/svg">
 <title id="map-title">How Pi 5, Wyse5070, and VPS connect</title>
-<desc id="map-desc">MacBooks and phones connect to the three servers over the Tailnet. Foundry players reach VPS over public HTTPS. The servers have separate LAN or VPS networks and local storage. Select a host for its full inventory.</desc>
+<desc id="map-desc">MacBooks and phones connect to the servers over Tailscale. Foundry players reach VPS over public HTTPS. Pi 5 can store Transmission downloads on the Wyse5070 SSD over SMB and Tailscale.</desc>
 <defs>
 <marker id="tail-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tail-marker" d="M0 0l10 5-10 5z"/></marker>
 <marker id="public-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="public-marker" d="M0 0l10 5-10 5z"/></marker>
 <marker id="storage-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="storage-marker" d="M0 0l10 5-10 5z"/></marker>
 </defs>
-<rect class="topo-base" width="1024" height="667"/>
+<rect class="topo-base" width="1024" height="710"/>
 <rect class="topo-tail-fill" x="262" y="12" width="460" height="54" rx="8"/>
 <rect class="topo-public-nodes" x="783" y="12" width="196" height="54" rx="8"/>
 <path class="topo-tail-line" d="M492 66v52" marker-end="url(#tail-tip)"/>
@@ -196,9 +196,11 @@ footer { border-top:1px solid var(--line); padding-block:1.2rem; color:var(--mut
 <path class="topo-storage-line" d="M498.5 521v40" marker-end="url(#storage-tip)"/>
 <text class="topo-storage-text" x="508" y="546" text-anchor="start">Local state</text>
 <rect class="topo-storage" x="353" y="561" width="291" height="88" rx="8"/>
-<text class="topo-group-title" x="369" y="589" text-anchor="start">128 GB SSD planned</text>
+<text class="topo-group-title" x="369" y="589" text-anchor="start">128 GB SSD · SMB torrent share</text>
 <text class="topo-text" x="369" y="608" text-anchor="start">Home Assistant · /srv/data</text>
 <text class="topo-text" x="369" y="627" text-anchor="start">Matter and Thread · named volumes</text>
+<path class="topo-tail-line" d="M174 649v36h325v-36" marker-end="url(#tail-tip)"/>
+<text class="topo-edge" x="337" y="676" text-anchor="middle">Pi 5 Transmission → SMB over Tailscale</text>
 <a href="#vps" aria-label="VPS service details"><rect class="topo-host" x="678" y="236" width="291" height="285" rx="9"/>
 <text class="topo-host-title" x="694" y="265" text-anchor="start">VPS</text>
 <text class="topo-muted-text" x="694" y="288" text-anchor="start">VPS · Docker bridge + host network</text>
@@ -295,6 +297,7 @@ footer { border-top:1px solid var(--line); padding-block:1.2rem; color:var(--mut
 <h2 id="storage">Storage and persistence</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Storage map"><table><thead><tr><th scope="col">Host or source</th><th scope="col">Storage</th><th scope="col">Consumers</th></tr></thead><tbody>
 <tr><th scope="row">Pi 5 external disk</th><td>ext4 at <code>/mnt/storage</code>. The playbook mounts it by UUID.</td><td>Transmission and the importers share torrents and media. Jellyfin reads media. File Browser mounts the tree. The playbook also creates a backups directory.</td></tr>
+<tr><th scope="row">Wyse5070 torrent share</th><td>SMB over Tailscale. Pi 5 uses the Wyse5070 MagicDNS name and mounts the share on access. Transmission sees it at <code>/wyse5070/torrents</code>.</td><td>Files use the Wyse5070 SSD. Transmission runs on Pi 5 and uses its internet connection for trackers and peers.</td></tr>
 <tr><th scope="row">Pi 5 Time Machine</th><td>Host path <code>/mnt/timemachine</code> and separate Samba volumes.</td><td>MacBooks → SMB → backups. The current playbook defines an ext4 mount for <code>/mnt/storage</code>. The Time Machine source path comes from its Compose bind.</td></tr>
 <tr><th scope="row">Each Linux server</th><td><code>/srv/configs</code> for Compose and rendered files. <code>/srv/data</code> and Docker named volumes hold service state.</td><td>Each host manages its own data. Verify each backup destination before you rely on it.</td></tr>
 <tr><th scope="row">Wyse5070 SSD</th><td>128 GB M.2 in the design. Home Assistant uses a bind mount. Matter and OTBR use named volumes.</td><td>Keep Home Assistant state, Matter fabric data, and Thread state available for recovery.</td></tr>
