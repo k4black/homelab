@@ -121,8 +121,8 @@
       tags: [docker]
 
     - name: Seed Home Assistant configuration
-      ansible.builtin.copy:
-        src: files/wyse5070/home-assistant.yml
+      ansible.builtin.template:
+        src: files/wyse5070/home-assistant.yml.j2
         dest: /srv/data/home-assistant/configuration.yaml
         mode: "0600"
         force: false

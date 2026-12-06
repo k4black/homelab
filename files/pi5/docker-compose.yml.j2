@@ -1,4 +1,5 @@
 # {{ ansible_managed }}
+{% set magicdns_host = device_name ~ '.' ~ tailscale_tailnet_name ~ '.ts.net' %}
 
 networks:
   default:
@@ -57,6 +58,7 @@ services:
       - "80:80"
       - "443:443"
       - "8080:8080"
+      - "8053:8053"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - {{ containers_setup_configs_dir }}/traefik-config.yml:/etc/traefik/traefik.yml:ro
@@ -132,6 +134,7 @@ services:
       PGID: 1000
       TZ: {{ timezone }}
       FTLCONF_webserver_api_password: ${PI5_PIHOLE_PASSWORD}
+      FTLCONF_webserver_paths_prefix: /pihole
       FTLCONF_dns_listeningMode: 'ALL'
       FTLCONF_dns_upstreams: "1.1.1.1;8.8.8.8"
       # Pi-hole v6 does NOT read /etc/dnsmasq.d unless this is set, so the
@@ -143,7 +146,6 @@ services:
     ports:
       - "53:53/tcp"
       - "53:53/udp"
-      - "8053:80/tcp"  # custom port for web interface
     volumes:
       - {{ containers_setup_configs_dir }}/pihole/:/etc/pihole/:rw
       - {{ containers_setup_configs_dir }}/pihole-dnsmasq.d:/etc/dnsmasq.d/:rw
@@ -154,12 +156,22 @@ services:
       - "traefik.http.routers.pihole.entrypoints=websecure"
       - "traefik.http.routers.pihole.tls=true"
       - "traefik.http.routers.pihole.tls.certresolver=cf"
+      - "traefik.http.routers.pihole.middlewares=pihole-admin@file,pihole-prefix@file"
       - "traefik.http.routers.pihole.service=pihole"
       - "traefik.http.services.pihole.loadbalancer.server.port=80"
       # HTTP counterpart redirects to HTTPS.
       - "traefik.http.routers.pihole-http.rule=Host(`pihole.pi5.{{ domain }}`)"
       - "traefik.http.routers.pihole-http.entrypoints=web"
       - "traefik.http.routers.pihole-http.middlewares=https-redirect@file"
+      - "traefik.http.routers.pihole-ts.rule=Host(`{{ magicdns_host }}`) && (Path(`/pihole`) || PathPrefix(`/pihole/`))"
+      - "traefik.http.routers.pihole-ts.entrypoints=websecure"
+      - "traefik.http.routers.pihole-ts.tls.certresolver=ts"
+      - "traefik.http.routers.pihole-ts.middlewares=pihole-admin@file,pihole-prefix@file"
+      - "traefik.http.routers.pihole-ts.service=pihole"
+      - "traefik.http.routers.pihole-direct.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.pihole-direct.entrypoints=pihole-direct"
+      - "traefik.http.routers.pihole-direct.middlewares=pihole-admin@file,pihole-prefix@file"
+      - "traefik.http.routers.pihole-direct.service=pihole"
       - homepage.name=Pi-hole
       - homepage.ping=http://pihole:80
     networks:
@@ -205,11 +217,15 @@ services:
       - "traefik.http.routers.homepage-http.entrypoints=web"
       - "traefik.http.routers.homepage-http.middlewares=https-redirect@file"
       # HTTPS via the Tailscale resolver for the MagicDNS hostname (no wildcards on .ts.net).
-      - "traefik.http.routers.homepage-ts.rule=Host(`{{ device_name }}.{{ tailscale_tailnet_name }}.ts.net`)"
+      - "traefik.http.routers.homepage-ts.rule=Host(`{{ magicdns_host }}`)"
       - "traefik.http.routers.homepage-ts.entrypoints=websecure"
       - "traefik.http.routers.homepage-ts.tls=true"
       - "traefik.http.routers.homepage-ts.tls.certresolver=ts"
       - "traefik.http.routers.homepage-ts.service=homepage"
+      - "traefik.http.routers.homepage-ts-http.rule=Host(`{{ magicdns_host }}`)"
+      - "traefik.http.routers.homepage-ts-http.entrypoints=web"
+      - "traefik.http.routers.homepage-ts-http.middlewares=https-redirect@file"
+      - "traefik.http.routers.homepage-ts-http.service=noop@internal"
       # Catch-all on :80 (low priority) so bare hostnames like http://pi5/ and
       # http://pi5.local/ still land on the dashboard without a cert warning.
       - "traefik.http.routers.homepage-fallback.rule=PathPrefix(`/`)"
@@ -605,10 +621,8 @@ services:
       # hardlink/delete Transmission's downloads.
       UMASK: "002"
       # Transmission 4.x still IP-filters even when rpc-whitelist-enabled is
-      # false (undocumented anti-DNS-rebinding behaviour, log line "IP not
-      # whitelisted"). Explicitly allow loopback + docker bridges + LAN here so
-      # Radarr/Sonarr (sibling containers on the bridge) can reach the RPC.
-      WHITELIST: "127.0.0.1,10.*.*.*,172.16.*.*,172.17.*.*,172.18.*.*,192.168.*.*"
+      # false. Allow the local services and the configured notebook address.
+      WHITELIST: "127.0.0.1,10.*.*.*,172.16.*.*,172.17.*.*,172.18.*.*,192.168.*.*{{ ',' ~ transmission_rpc_client_ipv4 if transmission_rpc_client_ipv4 else '' }}"
       # Disable the Host-header rebinding check too — RPC is LAN/VPN-gated and
       # UFW blocks :9091 from the public internet, so this is acceptable.
       HOST_WHITELIST: "*"
@@ -628,6 +642,14 @@ services:
           create_host_path: false
 {% endif %}
     labels:
+{% if transmission_rpc_client_ipv4 %}
+      - "traefik.enable=true"
+      - "traefik.http.routers.transmission-ts.rule=Host(`{{ magicdns_host }}`) && (Path(`/transmission`) || PathPrefix(`/transmission/`))"
+      - "traefik.http.routers.transmission-ts.entrypoints=websecure"
+      - "traefik.http.routers.transmission-ts.tls.certresolver=ts"
+      - "traefik.http.routers.transmission-ts.middlewares=transmission-notebook@file,transmission-web@file"
+      - "traefik.http.services.transmission-ts.loadbalancer.server.port=9091"
+{% endif %}
       - homepage.group=Media
       - homepage.name=Transmission
       - homepage.icon=transmission

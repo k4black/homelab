@@ -175,6 +175,11 @@ Pi 5 mounts the share on first access. Transmission uses Pi 5's internet connect
 Pi 5 resolves the Wyse5070 hostname with MagicDNS. It uses its existing DNS configuration for other domains.
 Keep the existing `/data` paths for Radarr and Sonarr. Hardlinks cannot cross from the SMB share to the Pi 5 disk.
 The share uses free space on the Wyse5070 system disk. Check its free space before you start a large download.
+For remote Transmission access, store the notebook's Tailscale IPv4 address as `transmission_rpc_client_ipv4` in BWS.
+Open `https://pi5.[TAILNET].ts.net/transmission` from that notebook. Port 9091 also works.
+Open `https://pi5.[TAILNET].ts.net/pihole` for Pi-hole. Port 8053 also works.
+The Pi 5 MagicDNS hostname redirects HTTP requests on port 80 to HTTPS.
+Traefik discovers the routes from Docker labels on Homepage, Transmission, and Pi-hole.
 
 ### Hermes (Pi 5)
 

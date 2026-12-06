@@ -1,6 +1,7 @@
 username: "k4black"
 device_name: "pi5"
 tailscale_image: "tailscale/tailscale:v1.106.4"
+transmission_rpc_client_ipv4: "{{ bws.transmission_rpc_client_ipv4 | default('') }}"
 ssh_port: "{{ pi5_ssh_port }}"
 password: "{{ bws.pi5_password }}"
 ssh_public_key_file: "~/.ssh/id_ed25519.pub"
