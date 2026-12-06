@@ -42,7 +42,59 @@
     mode: '0644'
   register: wyse_smb_firewall
 
-- name: Configure the Pi 5 share
+- name: Set up notebook access to the downloads
+  when: wyse5070_smb_password | length > 0
+  block:
+    - name: Install Bonjour discovery
+      ansible.builtin.apt:
+        name: avahi-daemon
+        state: present
+        install_recommends: false
+
+    - name: Limit Bonjour advertisements to the LAN interface
+      community.general.ini_file:
+        path: /etc/avahi/avahi-daemon.conf
+        section: server
+        option: allow-interfaces
+        value: "{{ de_lan_interface }}"
+        no_extra_spaces: true
+        mode: '0644'
+      register: wyse_avahi_interface
+
+    - name: Advertise the downloads volume in Finder
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/wyse5070/downloads-avahi.service"
+        dest: /etc/avahi/services/wyse-downloads.service
+        mode: '0644'
+
+    - name: Start Bonjour discovery
+      ansible.builtin.systemd_service:
+        name: avahi-daemon.service
+        enabled: true
+        state: "{{ 'restarted' if wyse_avahi_interface.changed else 'started' }}"
+
+    - name: Create the Samba download account
+      ansible.builtin.user:
+        name: wyse-downloads
+        group: nogroup
+        system: true
+        create_home: false
+        shell: /usr/sbin/nologin
+
+    - name: Set the download account password
+      ansible.builtin.command: /usr/bin/smbpasswd -s -a wyse-downloads
+      args:
+        stdin: "{{ wyse5070_smb_password ~ '\n' ~ wyse5070_smb_password }}"
+      changed_when: true
+      no_log: true
+
+- name: Remove the Finder advertisement if LAN downloads are disabled
+  ansible.builtin.file:
+    path: /etc/avahi/services/wyse-downloads.service
+    state: absent
+  when: wyse5070_smb_password | length == 0
+
+- name: Configure the torrent and download shares
   ansible.builtin.template:
     src: "{{ playbook_dir }}/files/wyse5070/smb.conf.j2"
     dest: /etc/samba/smb.conf

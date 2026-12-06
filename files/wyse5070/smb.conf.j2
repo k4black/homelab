@@ -3,12 +3,25 @@
     smb ports = 445
     disable netbios = yes
     server min protocol = SMB3_11
-    hosts allow = {{ pi5_tailscale_ipv4 }}
+    multicast dns register = no
+    host msdfs = no
     map to guest = Bad User
 
 [torrents]
     path = /srv/data/wyse-torrents
+    hosts allow = {{ pi5_tailscale_ipv4 }}
     guest only = yes
     guest ok = yes
     read only = no
     browseable = no
+{% if wyse5070_smb_password | length > 0 %}
+
+[downloads]
+    path = /srv/data/wyse-torrents
+    hosts allow = {{ ansible_facts.default_ipv4.network }}/{{ ansible_facts.default_ipv4.prefix }} fe80::/10
+    valid users = wyse-downloads
+    force user = nobody
+    guest ok = no
+    read only = yes
+    server smb encrypt = required
+{% endif %}

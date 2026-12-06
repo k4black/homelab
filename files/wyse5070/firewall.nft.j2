@@ -4,6 +4,10 @@ table inet homelab_de {
         type filter hook input priority -10; policy accept;
         iifname "lo" accept
         iifname "tailscale0" ip saddr {{ pi5_tailscale_ipv4 }} tcp dport 445 accept
+{% if wyse5070_smb_password | length > 0 %}
+        iifname {{ de_lan_interface | to_json }} ip saddr {{ ansible_facts.default_ipv4.network }}/{{ ansible_facts.default_ipv4.prefix }} tcp dport 445 accept
+        iifname {{ de_lan_interface | to_json }} ip6 saddr fe80::/10 tcp dport 445 accept
+{% endif %}
         tcp dport { 139, 445 } drop
         udp dport { 137, 138 } drop
         tcp dport { 5580, 8080, 8081 } drop
