@@ -1,0 +1,60 @@
+---
+- name: Install Samba without starting its services
+  ansible.builtin.apt:
+    name: samba
+    state: present
+    install_recommends: false
+    policy_rc_d: 101
+
+- name: Disable NetBIOS service
+  ansible.builtin.systemd_service:
+    name: nmbd.service
+    state: stopped
+    enabled: false
+    masked: true
+
+- name: Create the Wyse5070 data directory
+  ansible.builtin.file:
+    path: /srv/data
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+
+- name: Create the torrent share directory
+  ansible.builtin.file:
+    path: /srv/data/wyse-torrents
+    state: directory
+    owner: nobody
+    group: nogroup
+    mode: '0750'
+
+- name: Create the Samba service override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/smbd.service.d
+    state: directory
+    mode: '0755'
+
+- name: Require the firewall before Samba starts
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/wyse5070/smbd-firewall.conf"
+    dest: /etc/systemd/system/smbd.service.d/firewall.conf
+    mode: '0644'
+  register: wyse_smb_firewall
+
+- name: Configure the Pi 5 share
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/files/wyse5070/smb.conf.j2"
+    dest: /etc/samba/smb.conf
+    mode: '0644'
+    backup: true
+    validate: /usr/bin/testparm --suppress-prompt %s
+  register: wyse_smb_config
+  no_log: true
+
+- name: Start Samba
+  ansible.builtin.systemd_service:
+    name: smbd.service
+    daemon_reload: "{{ wyse_smb_firewall.changed }}"
+    enabled: true
+    state: "{{ 'restarted' if wyse_smb_config.changed or wyse_smb_firewall.changed else 'started' }}"

@@ -1,6 +1,6 @@
 # Home Assistant setup on Wyse5070
 
-Wyse5070 runs Home Assistant Container 2026.11.3 and Matter.js Server 1.6.1. Both integrations ship with Home Assistant. Matter uses a separate server process. [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/), [Matter integration](https://www.home-assistant.io/integrations/matter/).
+Wyse5070 runs Home Assistant Container and Matter.js Server. Home Assistant includes the Matter and HomeKit Bridge integrations. Matter uses a separate server process. [Compose image versions](../../files/wyse5070/docker-compose.yml.j2), [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/), [Matter integration](https://www.home-assistant.io/integrations/matter/).
 
 ## First boot and app setup
 

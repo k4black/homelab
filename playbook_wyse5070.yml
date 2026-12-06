@@ -23,8 +23,8 @@
 
     - name: Check the Pi-hole password
       ansible.builtin.assert:
-        that: de_pihole_password | length > 0
-        fail_msg: Set de_pihole_password in BWS.
+        that: bws.pihole_password | default('') | length > 0
+        fail_msg: Set pihole_password in BWS.
       no_log: true
       tags: [always]
 
@@ -53,7 +53,7 @@
         tasks_from: hostname.yml
 
     - name: Set up the host network
-      tags: [docker]
+      tags: [docker, storage]
       block:
         - name: Install host tools
           ansible.builtin.apt:
@@ -98,6 +98,10 @@
             daemon_reload: "{{ de_firewall_unit.changed or de_firewall_rules.changed }}"
             enabled: true
             state: "{{ 'restarted' if de_firewall_rules.changed or de_firewall_unit.changed else 'started' }}"
+
+    - name: Share torrent storage with Pi 5
+      ansible.builtin.import_tasks: tasks/wyse5070_torrent_share.yml
+      tags: [storage]
 
     - name: Install Docker
       ansible.builtin.import_role:

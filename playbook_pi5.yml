@@ -246,6 +246,23 @@
             - storage_mountpoint.rc != 0
             - mount_result.rc | default(1) != 0
 
+    - name: Allow Homepage to read Pi 5 Netdata
+      community.general.ufw:
+        rule: allow
+        from_ip: "{{ pi5_docker_network_subnet }}"
+        port: '19999'
+        proto: tcp
+        comment: Pi 5 Docker metrics
+      become: true
+      when: not (testing | default(false) | bool)
+      tags: [docker]
+
+    - name: Set up Wyse5070 torrent storage
+      ansible.builtin.import_tasks: tasks/pi5_wyse_torrent_mount.yml
+      become: true
+      when: not (testing | default(false) | bool)
+      tags: [docker, storage]
+
     # Pi 5 ships with memory cgroup disabled; docker can't report container memory
     # until it's enabled. Appends args to /boot/firmware/cmdline.txt (single-line file)
     # only when missing — requires a reboot to take effect.

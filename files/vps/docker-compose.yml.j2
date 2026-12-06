@@ -57,7 +57,7 @@ services:
       PIHOLE_UID: 1000
       PIHOLE_GID: 1000
       TZ: {{ timezone }}
-      FTLCONF_webserver_api_password: ''  # no password
+      FTLCONF_webserver_api_password: ${PIHOLE_PASSWORD}
       FTLCONF_dns_upstreams: "1.1.1.1;8.8.8.8"
       FTLCONF_dns_listeningMode: "local"
       # Pi-hole v6 does NOT read /etc/dnsmasq.d unless this is set, so the

@@ -2,6 +2,19 @@
 # Most services are auto-discovered from Docker container labels.
 # Glances widgets are defined here for per-server monitoring panels.
 ---
+- Services:
+    - Pi-hole:
+        icon: pi-hole
+        href: http://{{ local_ipv4 }}:8053/admin/
+        server: docker
+        container: pihole
+        statusStyle: basic
+        ping: http://pihole:80
+        widget:
+          type: pihole
+          version: 6
+          url: http://pihole:80
+          key: "{% raw %}{{HOMEPAGE_VAR_PI5_PIHOLE_PASSWORD}}{% endraw %}"
 - Servers:
     - Pi 5 Info:
         widget:

@@ -46,7 +46,7 @@ services:
 
   ### Reverse Proxy ###
   traefik:
-    image: traefik:v3.7.13
+    image: traefik:v3.8.0
     container_name: traefik
     hostname: traefik.pi5.{{ domain }}
     environment:
@@ -109,7 +109,7 @@ services:
     restart: unless-stopped
 
   cloudflare-ddns:
-    image: favonia/cloudflare-ddns:1.17.1
+    image: favonia/cloudflare-ddns:1.18.0
     container_name: cloudflare-ddns
     environment:
       CF_API_TOKEN: ${CLOUDFLARE_API_TOKEN}
@@ -125,13 +125,13 @@ services:
 
   # TODO: thing about unbound to resolve DNS and not send it to the google etc
   pihole:
-    image: pihole/pihole:2026.09.0
+    image: pihole/pihole:2026.11.0
     container_name: pihole
     environment:
       PUID: 1000
       PGID: 1000
       TZ: {{ timezone }}
-      FTLCONF_webserver_api_password: ''  # no password
+      FTLCONF_webserver_api_password: ${PI5_PIHOLE_PASSWORD}
       FTLCONF_dns_listeningMode: 'ALL'
       FTLCONF_dns_upstreams: "1.1.1.1;8.8.8.8"
       # Pi-hole v6 does NOT read /etc/dnsmasq.d unless this is set, so the
@@ -160,16 +160,8 @@ services:
       - "traefik.http.routers.pihole-http.rule=Host(`pihole.pi5.{{ domain }}`)"
       - "traefik.http.routers.pihole-http.entrypoints=web"
       - "traefik.http.routers.pihole-http.middlewares=https-redirect@file"
-      - homepage.group=Services
       - homepage.name=Pi-hole
-      - homepage.icon=pi-hole
-      - homepage.href=http://homepage_host:8053/admin
-      - homepage.statusStyle=basic
       - homepage.ping=http://pihole:80
-      - homepage.widget.type=pihole
-      - homepage.widget.url=http://pihole:80
-      - homepage.widget.version=6
-      - homepage.widget.key=
     networks:
       default:
         ipv4_address: {{ pi5_docker_network_pihole_ip }}
@@ -189,6 +181,7 @@ services:
       PGID: 1000
       TZ: {{ timezone }}
       HOMEPAGE_ALLOWED_HOSTS: "*"
+      HOMEPAGE_VAR_PI5_PIHOLE_PASSWORD: ${PI5_PIHOLE_PASSWORD}
     # Lets server-side widget calls reach host-network containers (netdata) via the bridge gateway.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -344,7 +337,7 @@ services:
   # No auth by default — relies on LAN/VPN gating. To set a password later,
   # visit Settings > General in the UI.
   prowlarr:
-    image: linuxserver/prowlarr:2.6.5
+    image: linuxserver/prowlarr:3.1.0
     container_name: prowlarr
     environment:
       PUID: 1000
@@ -375,7 +368,7 @@ services:
   # Transmission's /downloads view happens via Radarr's Remote Path Mapping
   # configured in tasks/configure_arr_stack.yml.
   radarr:
-    image: linuxserver/radarr:6.4.4
+    image: linuxserver/radarr:7.0.3
     container_name: radarr
     environment:
       PUID: 1000
@@ -457,7 +450,7 @@ services:
 
   ### AI ###
   hermes:
-    image: nousresearch/hermes-agent:v2026.9.24
+    image: nousresearch/hermes-agent:v0.23.6
     container_name: hermes
     environment:
       TZ: {{ timezone }}
@@ -601,7 +594,7 @@ services:
   # Hardlinks from /data/torrents/* into /data/media/* are atomic because every
   # container sees them as a single mount.
   transmission:
-    image: linuxserver/transmission:4.1.3
+    image: linuxserver/transmission:4.1.4
     container_name: transmission
     environment:
       PUID: 1000
@@ -626,6 +619,14 @@ services:
     volumes:
       - {{ containers_setup_configs_dir }}/transmission-config:/config
       - /mnt/storage:/data
+{% if (wyse_torrent_mount | default({})).get('stat', {}).get('isdir', false) %}
+      - type: bind
+        source: /mnt/wyse5070
+        target: /wyse5070
+        bind:
+          propagation: rslave
+          create_host_path: false
+{% endif %}
     labels:
       - homepage.group=Media
       - homepage.name=Transmission
@@ -644,7 +645,7 @@ services:
 
   ### Metrics ###
   glances:
-    image: nicolargo/glances:4.5.7-full
+    image: nicolargo/glances:4.5.10-full
     container_name: glances
     pid: host
     environment:
@@ -673,7 +674,7 @@ services:
     restart: unless-stopped
 
   netdata:
-    image: netdata/netdata:v2.12.0
+    image: netdata/netdata:v2.13.0
     container_name: netdata
     hostname: {{ device_name }}
     pid: host
@@ -685,6 +686,7 @@ services:
       - apparmor:unconfined
     environment:
       - DISABLE_TELEMETRY=1
+      - PI5_PIHOLE_PASSWORD=${PI5_PIHOLE_PASSWORD}
     volumes:
       - {{ containers_setup_configs_dir }}/netdata-config/netdata.conf:/etc/netdata/netdata.conf:ro
       - {{ containers_setup_configs_dir }}/netdata-config/stream.conf:/etc/netdata/stream.conf:ro
