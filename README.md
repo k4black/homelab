@@ -181,6 +181,11 @@ Open `https://pi5.[TAILNET].ts.net/pihole` for Pi-hole. Port 8053 also works.
 The Pi 5 MagicDNS hostname redirects HTTP requests on port 80 to HTTPS.
 Traefik discovers the routes from Docker labels on Homepage, Transmission, and Pi-hole.
 
+To copy finished downloads on the Wyse5070 LAN, store `wyse5070_smb_password` in BWS.
+Run `ansible-playbook playbook_wyse5070.yml --tags storage`.
+In Finder, open `smb://wyse-downloads@wyse5070.local/downloads` and select **Registered User**.
+The downloads volume permits reads. Transmission writes through its separate tailnet share.
+
 ### Hermes (Pi 5)
 
 Store in BWS: `hermes_openrouter_api_key` ([OpenRouter](https://openrouter.ai/keys)),

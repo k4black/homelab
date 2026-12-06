@@ -6,3 +6,4 @@ de_lan_ipv4: "{{ ansible_facts.default_ipv4.address }}"
 de_lan_ipv6_cidr: "{{ bws.de_lan_ipv6_cidr | default('') }}"
 de_thread_device: "{{ bws.de_thread_device | default('') }}"
 de_thread_flow_control: false
+wyse5070_smb_password: "{{ bws.wyse5070_smb_password | default('') }}"
