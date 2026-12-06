@@ -14,6 +14,7 @@ Related repos, cloned next to this one into `~/Projects/personal/` by the MacBoo
 | [k4black/.agents](https://github.com/k4black/.agents) | agent skills, rules, `install.sh` |
 
 This repo installs every binary. `.agents/install.sh` only wires config.
+The MacBook agent setup installs Crit from Homebrew for browser reviews.
 The MacBook playbook updates clean `.agents` checkouts. It preserves local changes,
 skips the repository update, and runs the local `install.sh` when changes exist.
 
@@ -250,6 +251,7 @@ BWS names that differ from the var: `base_domain` -> `domain`, `personal_email` 
   The script shows battery percentage and hides Siri and Now Playing.
   The Dock sits on the right with 40-pixel icons.
 - Homebrew: the playbook installs, never upgrades. Run `brew upgrade` by hand.
+- The MacBook playbook installs `github/gh-stack` for the current user on both profiles.
 - Open at login: Bitwarden, MonitorControl, and Caffeine, configured through
   `macbook_login_apps` in `vars/macbook.yml`. Allow System Events automation if
   macOS prompts while the playbook adds these login items.
