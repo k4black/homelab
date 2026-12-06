@@ -1,0 +1,32 @@
+---
+- name: Create the Homepage status directory
+  ansible.builtin.file:
+    path: "{{ containers_setup_configs_dir }}/homepage-status"
+    state: directory
+    mode: "0755"
+
+- name: Seed the Homepage status file
+  ansible.builtin.copy:
+    content: '{"services":[]}'
+    dest: "{{ containers_setup_configs_dir }}/homepage-status/status.json"
+    force: false
+    mode: "0644"
+
+- name: Install the Homepage peer status receiver
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/files/homepage/status.html.j2"
+    dest: "{{ containers_setup_configs_dir }}/homepage-status/status.html"
+    mode: "0644"
+
+- name: Install the Homepage status script
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/homepage/status.py"
+    dest: /usr/local/sbin/homelab-homepage-status
+    mode: "0755"
+
+- name: Schedule the Homepage status update
+  ansible.builtin.cron:
+    name: Refresh Homepage status
+    user: root
+    cron_file: homelab_homepage_status
+    job: "/usr/local/sbin/homelab-homepage-status {{ device_name | quote }} {{ containers_setup_configs_dir | quote }}"

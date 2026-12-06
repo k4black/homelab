@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+title: Homelab
+headerStyle: clean
+useEqualHeights: true
+hideVersion: false
+disableUpdateCheck: true
+showStats: false
+disableIndexing: true
+
+layout:
+{% set wyse5070_groups = ['Wyse5070 Servers', 'Wyse5070 Services', 'Wyse5070 Network'] %}
+{% set pi5_groups = ['Servers', 'Services', 'Media', 'Storage', 'Networking', 'Monitoring'] %}
+{% for group in (wyse5070_groups + pi5_groups if device_name == 'wyse5070' else pi5_groups + wyse5070_groups) %}
+  {{ group }}:
+    tab: {{ 'Wyse5070' if group in wyse5070_groups else 'Pi5' }}
+{% if group in ['Servers', 'Wyse5070 Servers'] %}
+    style: row
+    columns: 4
+{% else %}
+    style: column
+{% endif %}
+{% endfor %}

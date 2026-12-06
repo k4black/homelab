@@ -181,7 +181,7 @@ services:
     restart: unless-stopped
 
   homepage:
-    image: ghcr.io/gethomepage/homepage:v2.4.0
+    image: ghcr.io/gethomepage/homepage:v2.9.1
     container_name: homepage
     user: "1000:{{ docker_gid }}"
     environment:
@@ -196,6 +196,7 @@ services:
       - "3000:3000"
     volumes:
       - {{ containers_setup_configs_dir }}/homepage-config:/app/config
+      - {{ containers_setup_configs_dir }}/homepage-status:/app/public/homelab:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
     labels:
       - "traefik.enable=true"
@@ -713,7 +714,6 @@ services:
   tailscale:
     image: {{ tailscale_image }}
     container_name: tailscale
-    hostname: pi5
     network_mode: host
     cap_add:
       - NET_ADMIN
@@ -726,6 +726,7 @@ services:
       # only when the container is not authenticated yet — the default (false) forces
       # a fresh login on every start.
       TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: "{{ device_name }}"
       # Kernel networking: userspace mode (the image default) gives the host no
       # tailscale0 interface, so nothing outside the tailnet can reach host
       # services and host-to-host tailnet traffic is impossible. Needs

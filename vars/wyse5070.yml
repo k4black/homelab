@@ -1,0 +1,8 @@
+---
+device_name: wyse5070
+de_lan_interface: "{{ ansible_facts.default_ipv4.interface }}"
+de_lan_ipv4: "{{ ansible_facts.default_ipv4.address }}"
+de_pihole_password: "{{ bws.de_pihole_password }}"
+de_lan_ipv6_cidr: "{{ bws.de_lan_ipv6_cidr | default('') }}"
+de_thread_device: "{{ bws.de_thread_device | default('') }}"
+de_thread_flow_control: false

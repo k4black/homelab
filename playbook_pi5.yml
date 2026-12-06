@@ -58,7 +58,7 @@
             var: netstat_output.stdout_lines
           when: testing is defined and testing == 'true'
 
-- name: Configure Pi5 personal server.
+- name: Configure Pi 5
   hosts: pi5
 
   vars_files:
@@ -371,6 +371,7 @@
       tags: [docker]
       vars:
         containers_setup_user: "{{ username }}"
+        containers_setup_homepage_status: true
         containers_setup_configs_dir: "{{ services_configs_dir }}"
         containers_setup_data_dir: "{{ services_data_dir }}"
         containers_setup_docker_compose_template: "files/pi5/docker-compose.yml.j2"
@@ -419,10 +420,10 @@
           files/pi5/traefik-config.yml.j2: "traefik-config.yml"
           files/pi5/traefik-dynamic.yml.j2: "traefik-dynamic.yml"
           files/pi5/homepage-docker.yaml.j2: "homepage-config/docker.yaml"
-          files/pi5/homepage-settings.yaml.j2: "homepage-config/settings.yaml"
+          files/homepage/settings.yml.j2: "homepage-config/settings.yaml"
           files/pi5/homepage-services.yaml.j2: "homepage-config/services.yaml"
           files/pi5/homepage-widgets.yaml.j2: "homepage-config/widgets.yaml"
-          files/pi5/homepage-bookmarks.yaml.j2: "homepage-config/bookmarks.yaml"
+          files/homepage/bookmarks.yaml: "homepage-config/bookmarks.yaml"
           files/pi5/homepage-custom.js.j2: "homepage-config/custom.js"
           files/pi5/homepage-custom.css.j2: "homepage-config/custom.css"
           files/pi5/netdata.conf.j2: "netdata-config/netdata.conf"

@@ -3,25 +3,25 @@
 # Glances widgets are defined here for per-server monitoring panels.
 ---
 - Servers:
-    - Pi5 Info:
+    - Pi 5 Info:
         widget:
           type: glances
           url: http://glances:61208
           version: 4
           metric: info
-    - Pi5 CPU:
+    - Pi 5 CPU:
         widget:
           type: glances
           url: http://glances:61208
           version: 4
           metric: cpu
-    - Pi5 Memory:
+    - Pi 5 Memory:
         widget:
           type: glances
           url: http://glances:61208
           version: 4
           metric: memory
-    - Pi5 Containers:
+    - Pi 5 Containers:
         widget:
           type: glances
           url: http://glances:61208
@@ -56,3 +56,4 @@
     # vps_tailscale_ipv4 is not set in vars/all.yml, so the vps widgets are
     # omitted instead of rendering an empty host.
 {% endif %}
+{{ lookup('ansible.builtin.template', playbook_dir ~ '/files/homepage/hosts.yml.j2') }}

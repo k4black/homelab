@@ -1,20 +1,7 @@
 ---
 
-- name: Setup hostname
-  block:
-    - name: Update hostname
-      ansible.builtin.hostname:
-        name: "{{ linux_server_setup_hostname }}"
-        use: "debian"
-      become: true
-    - name: Update /etc/hosts with {{ linux_server_setup_hostname }}
-      ansible.builtin.lineinfile:
-        path: /etc/hosts
-        regexp: '^(.*\b127.0.1.1\b.*?)(\s+\b{{ linux_server_setup_hostname }}\b.*|$)'
-        line: "\\1 {{ linux_server_setup_hostname }}"
-        backrefs: true
-      become: true
-
+- name: Set up the host name
+  ansible.builtin.import_tasks: hostname.yml
 
 # https://web.archive.org/web/20220612212822/https://www.bklynit.net/ubuntu-20-04-lts-docker-pihole/
 - name: Setup systemd-resolved DNS

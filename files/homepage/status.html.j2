@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Homepage status</title></head>
+<body>
+<script>
+  const allowedParents = {{ [
+    'https://wyse5070.' ~ tailscale_tailnet_name ~ '.ts.net:8443',
+    'https://pi5.' ~ tailscale_tailnet_name ~ '.ts.net'
+  ] | to_json }};
+  const localWidgets = {{ ({
+    'Wyse5070 Servers': ['Wyse5070 Info', 'Wyse5070 CPU', 'Wyse5070 Memory', 'Wyse5070 Containers'],
+    'Wyse5070 Network': ['Pi-hole', 'Netdata']
+  } if device_name == 'wyse5070' else {
+    'Servers': ['Pi 5 Info', 'Pi 5 CPU', 'Pi 5 Memory', 'Pi 5 Containers'],
+    'Services': ['Pi-hole'], 'Media': ['Transmission'], 'Networking': ['Traefik'], 'Monitoring': ['MySpeed', 'Netdata']
+  }) | to_json }};
+  window.addEventListener("message", async (event) => {
+    if (event.source !== window.parent || !allowedParents.includes(event.origin)) return;
+    const send = (payload) => event.source.postMessage(payload, event.origin);
+    if (event.data === "homelab-read") {
+      try {
+        const response = await fetch("./status.json", { cache: "no-store" });
+        if (response.ok) send({ homelabStatus: await response.json() });
+      } catch { /* The parent keeps the stale or unavailable state. */ }
+      return;
+    }
+    const { id, widgetQuery } = event.data ?? {};
+    if (!Number.isSafeInteger(id) || typeof widgetQuery !== "string") return;
+    const query = new URLSearchParams(widgetQuery);
+    const group = query.get("group");
+    if (!Object.hasOwn(localWidgets, group) || !localWidgets[group].includes(query.get("service"))) return;
+    try {
+      const response = await fetch("/api/services/proxy?" + query);
+      send({ widgetReply: { id, status: response.status, body: await response.json() } });
+    } catch {
+      send({ widgetReply: { id, status: 502, body: { error: "Widget unavailable" } } });
+    }
+  });
+</script>
+</body>
+</html>

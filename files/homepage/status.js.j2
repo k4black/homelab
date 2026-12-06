@@ -1,0 +1,125 @@
+(() => {
+  const local = {{ device_name | to_json }};
+  const peer = local === "wyse5070" ? "pi5" : "wyse5070";
+  const peerOrigin = {{ ('https://pi5.' ~ tailscale_tailnet_name ~ '.ts.net'
+    if device_name == 'wyse5070' else 'https://wyse5070.' ~ tailscale_tailnet_name ~ '.ts.net:8443') | to_json }};
+  const expectedLocal = {{ ('https://wyse5070.' ~ tailscale_tailnet_name ~ '.ts.net:8443'
+    if device_name == 'wyse5070' else 'https://pi5.' ~ tailscale_tailnet_name ~ '.ts.net') | to_json }};
+  const snapshots = {};
+  const pending = new Map();
+  let requestId = 0;
+  const frame = document.createElement("iframe");
+  frame.hidden = true;
+  const frameReady = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+  if (location.origin === expectedLocal) {
+    frame.src = peerOrigin + "/homelab/status.html";
+    frame.addEventListener("load", requestPeer);
+    // Homepage loads custom.js after its first widget requests. Revalidate once the peer is ready.
+    frameReady.then(() => setTimeout(() => window.dispatchEvent(new Event("focus")), 5500));
+    document.body.append(frame);
+  }
+
+  // Keep the native widgets and run their reads through the peer's Homepage.
+  const fetchLocal = window.fetch.bind(window);
+  const peerGroups = local === "wyse5070" ? ["Servers", "Services", "Media", "Networking", "Monitoring"]
+    : ["Wyse5070 Servers", "Wyse5070 Network"];
+  window.fetch = (input, options) => {
+    const url = new URL(input instanceof Request ? input.url : input, location.href);
+    const group = url.searchParams.get("group");
+    const remote = peerGroups.includes(group);
+    const method = options?.method ?? (input instanceof Request ? input.method : "GET");
+    if (url.origin !== location.origin || url.pathname !== "/api/services/proxy" || !remote || method !== "GET") {
+      return fetchLocal(input, options);
+    }
+    if (!frame.isConnected) return Promise.resolve(new Response('{"error":"Open Homepage over Tailscale"}', { status: 503 }));
+
+    return new Promise((resolve) => {
+      const id = ++requestId;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        resolve(new Response('{"error":"Peer widget unavailable"}', { status: 504 }));
+      }, 8000);
+      pending.set(id, ({ status, body }) => {
+        clearTimeout(timer);
+        pending.delete(id);
+        resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+      });
+      frameReady.then(() => {
+        if (pending.has(id)) frame.contentWindow.postMessage({ id, widgetQuery: url.search }, peerOrigin);
+      });
+    });
+  };
+
+  function requestPeer() {
+    frame.contentWindow?.postMessage("homelab-read", peerOrigin);
+  }
+
+  function dot(title, color, stats) {
+    const element = document.createElement(stats ? "button" : "span");
+    element.title = title;
+    if (stats) {
+      element.type = "button";
+      element.addEventListener("click", () => stats.click());
+    } else {
+      element.setAttribute("role", "img");
+    }
+    element.setAttribute("aria-label", title);
+    element.style.cssText = "width:.45rem;height:.45rem;padding:0;border:0;border-radius:50%;background:" + color;
+    return element;
+  }
+
+  function paint() {
+    for (const card of document.querySelectorAll(".service[data-name]")) {
+      const group = card.closest(".services-group")?.querySelector(".service-group-name")?.textContent.trim();
+      if (!group || group === "Servers" || group === "Wyse5070 Servers") continue;
+      const snapshot = snapshots[group.startsWith("Wyse5070 ") ? "wyse5070" : "pi5"];
+      const fresh = snapshot && Date.now() - Date.parse(snapshot.updated_at) < 150000;
+      const row = fresh && snapshot.services.find(service => service.name === card.dataset.name);
+      const tags = card.querySelector(".service-tags");
+      if (!tags) continue;
+      let dots = tags.querySelector(".homelab-dots");
+      if (!dots) {
+        dots = document.createElement("span");
+        dots.className = "homelab-dots";
+        dots.style.cssText = "display:flex;align-items:center;gap:.22rem;padding:.38rem .35rem";
+        tags.append(dots);
+      }
+      const stats = tags.querySelector(".service-container-stats");
+      for (const badge of tags.querySelectorAll(".service-ping,.service-container-stats")) badge.style.display = "none";
+      const docker = row ? row.docker : "Unavailable";
+      const reading = JSON.stringify([docker, row?.http, Boolean(stats)]);
+      if (dots.dataset.reading === reading) continue;
+      dots.dataset.reading = reading;
+      const dockerColor = !row ? "#94a3b8" : /unhealthy|exited|dead/.test(docker) ? "#ef4444" :
+        docker === "running" || docker === "running (healthy)" ? "#22c55e" : "#f59e0b";
+      dots.replaceChildren(dot("Docker: " + docker, dockerColor, stats));
+      if (row?.http) {
+        const color = /^2|^3/.test(row.http) ? "#22c55e" : /^4/.test(row.http) ? "#f59e0b" : "#ef4444";
+        dots.append(dot("HTTP: " + row.http, color));
+      }
+    }
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== frame.contentWindow || event.origin !== peerOrigin) return;
+    if (Array.isArray(event.data?.homelabStatus?.services)) {
+      snapshots[peer] = event.data.homelabStatus;
+      paint();
+    }
+    if (event.data?.widgetReply) pending.get(event.data.widgetReply.id)?.(event.data.widgetReply);
+  });
+
+  async function refresh() {
+    requestPeer();
+    try {
+      const response = await fetch("/homelab/status.json", { cache: "no-store" });
+      if (response.ok) snapshots[local] = await response.json();
+    } catch { /* Keep the last reading until it becomes stale. */ }
+    paint();
+  }
+
+  window.addEventListener("hashchange", () => setTimeout(paint, 100));
+  setInterval(paint, 1500);
+  setInterval(refresh, 30000);
+  refresh();
+})();

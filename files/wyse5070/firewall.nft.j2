@@ -1,0 +1,26 @@
+destroy table inet homelab_de
+table inet homelab_de {
+    chain input {
+        type filter hook input priority -10; policy accept;
+        iifname "lo" accept
+        tcp dport { 5580, 8080, 8081 } drop
+        iifname {{ de_lan_interface | to_json }} ip saddr {{ ansible_facts.default_ipv4.network }}/{{ ansible_facts.default_ipv4.prefix }} accept
+        iifname {{ de_lan_interface | to_json }} ip6 saddr fe80::/10 accept
+{% if de_lan_ipv6_cidr %}
+        iifname {{ de_lan_interface | to_json }} ip6 saddr {{ de_lan_ipv6_cidr }} accept
+{% endif %}
+        tcp dport { 53, 3000, 8053, 8123, 19999, 21063 } drop
+        udp dport 53 drop
+    }
+
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        iifname "tailscale0" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4 } drop
+        iifname "tailscale0" ip6 daddr { fc00::/7, fe80::/10, ff00::/8 } drop
+        iifname "tailscale0" oifname {{ de_lan_interface | to_json }} rt ip nexthop {{ ansible_facts.default_ipv4.gateway }} accept
+{% if ansible_facts.default_ipv6.gateway is defined %}
+        iifname "tailscale0" oifname {{ de_lan_interface | to_json }} rt ip6 nexthop {{ ansible_facts.default_ipv6.gateway }} accept
+{% endif %}
+        iifname "tailscale0" counter drop
+    }
+}

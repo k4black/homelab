@@ -43,7 +43,7 @@ certificatesResolvers:
         resolvers:
           - "1.1.1.1:53"
           - "9.9.9.9:53"
-  # Tailscale resolver — issues a publicly-trusted cert for pi5.<tailnet>.ts.net
+  # Tailscale resolver — issues a publicly-trusted cert for the pi5 MagicDNS name
   # by talking to the local tailscaled over its unix socket (mounted into this
   # container from the tailscale service via a shared volume). MagicDNS + HTTPS
   # certs must be enabled in the tailnet admin console.

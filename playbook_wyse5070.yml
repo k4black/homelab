@@ -1,0 +1,162 @@
+---
+- name: Set up the Wyse5070 host
+  hosts: wyse5070
+  become: true
+  vars_files:
+    - vars/all.yml
+    - vars/wyse5070.yml
+
+  pre_tasks:
+    - name: Load BWS secrets
+      ansible.builtin.import_tasks: tasks/bws_load.yml
+      tags: [always]
+
+    - name: Check deployment inputs
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Debian'
+          - ansible_facts.default_ipv4.gateway is defined
+          - ansible_facts.default_ipv4.network is defined
+          - ansible_facts.default_ipv4.prefix is defined
+        fail_msg: Install Debian with a working Ethernet connection and an IPv4 default route.
+      tags: [always]
+
+    - name: Check the Pi-hole password
+      ansible.builtin.assert:
+        that: de_pihole_password | length > 0
+        fail_msg: Set de_pihole_password in BWS.
+      no_log: true
+      tags: [always]
+
+    - name: Check the Thread radio
+      when: de_thread_device | length > 0
+      tags: [always]
+      block:
+        - name: Inspect the Thread device
+          ansible.builtin.stat:
+            path: "{{ de_thread_device }}"
+            follow: true
+          register: de_thread_radio
+          no_log: true
+
+        - name: Check that the Thread device and baud rate are valid
+          ansible.builtin.assert:
+            that:
+              - de_thread_radio.stat.ischr | default(false)
+              - de_thread_baudrate | default(0) | int > 0
+            fail_msg: Connect the configured Thread radio and set de_thread_baudrate for its firmware.
+
+  tasks:
+    - name: Set the Wyse5070 hostname
+      ansible.builtin.import_role:
+        name: linux_server_setup
+        tasks_from: hostname.yml
+
+    - name: Set up the host network
+      tags: [docker]
+      block:
+        - name: Install host tools
+          ansible.builtin.apt:
+            name:
+              - nftables
+              - smartmontools
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+
+        - name: Enable exit forwarding and accept IPv6 router advertisements
+          ansible.posix.sysctl:
+            name: "{{ item.key }}"
+            value: "{{ item.value }}"
+            sysctl_set: true
+            sysctl_file: /etc/sysctl.d/99-homelab-de.conf
+          loop:
+            - {key: net.ipv4.ip_forward, value: '1'}
+            - {key: net.ipv6.conf.all.forwarding, value: '1'}
+            - {key: "net/ipv6/conf/{{ de_lan_interface }}/accept_ra", value: '2'}
+            - {key: "net/ipv6/conf/{{ de_lan_interface }}/accept_ra_rt_info_max_plen", value: '64'}
+
+        - name: Install the Wyse5070 nftables rules
+          ansible.builtin.template:
+            src: files/wyse5070/firewall.nft.j2
+            dest: /etc/homelab-de.nft
+            mode: "0600"
+            validate: /usr/sbin/nft --check --file %s
+          register: de_firewall_rules
+          no_log: true
+
+        - name: Install the Wyse5070 firewall service
+          ansible.builtin.copy:
+            src: files/wyse5070/homelab-de-firewall.service
+            dest: /etc/systemd/system/homelab-de-firewall.service
+            mode: "0644"
+          register: de_firewall_unit
+
+        - name: Load the firewall before starting containers
+          ansible.builtin.systemd_service:
+            name: homelab-de-firewall.service
+            daemon_reload: "{{ de_firewall_unit.changed or de_firewall_rules.changed }}"
+            enabled: true
+            state: "{{ 'restarted' if de_firewall_rules.changed or de_firewall_unit.changed else 'started' }}"
+
+    - name: Install Docker
+      ansible.builtin.import_role:
+        name: geerlingguy.docker
+      tags: [docker]
+
+    - name: Mint the Tailscale node auth key
+      ansible.builtin.include_tasks: tasks/tailscale_mint_key.yml
+      tags: [docker]
+      when: not (testing | default(false) | bool)
+
+    - name: Create the Home Assistant directory
+      ansible.builtin.file:
+        path: /srv/data/home-assistant
+        state: directory
+        mode: "0700"
+      tags: [docker]
+
+    - name: Seed Home Assistant configuration
+      ansible.builtin.copy:
+        src: files/wyse5070/home-assistant.yml
+        dest: /srv/data/home-assistant/configuration.yaml
+        mode: "0600"
+        force: false
+      tags: [docker]
+
+    - name: Seed Home Assistant editor files
+      ansible.builtin.copy:
+        content: "{{ item.content }}\n"
+        dest: "/srv/data/home-assistant/{{ item.name }}.yaml"
+        mode: "0600"
+        force: false
+      loop:
+        - {name: automations, content: '[]'}
+        - {name: scripts, content: '{}'}
+        - {name: scenes, content: '[]'}
+      tags: [docker]
+
+    - name: Configure and run Wyse5070 containers
+      ansible.builtin.import_role:
+        name: containers_setup
+      vars:
+        containers_setup_user: "{{ ansible_user }}"
+        containers_setup_homepage_status: true
+        containers_setup_configs_dir: /srv/configs
+        containers_setup_data_dir: /srv/data
+        containers_setup_touch_files: []
+        containers_setup_traefik: false
+        containers_setup_docker_compose_template: files/wyse5070/docker-compose.yml.j2
+        containers_setup_make_dirs:
+          - "{{ containers_setup_configs_dir }}/homepage"
+          - "{{ containers_setup_configs_dir }}/tailscale"
+        containers_setup_secret_templates:
+          files/wyse5070/compose.env.j2: .env
+        containers_setup_config_templates:
+          files/wyse5070/homepage-services.yml.j2: homepage/services.yaml
+          files/homepage/settings.yml.j2: homepage/settings.yaml
+          files/homepage/status.js.j2: homepage/custom.js
+          files/homepage/bookmarks.yaml: homepage/bookmarks.yaml
+          files/wyse5070/tailscale-serve.json: tailscale/serve.json
+          files/wyse5070/netdata.conf: netdata.conf
+      tags: [docker]

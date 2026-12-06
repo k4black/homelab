@@ -8,6 +8,11 @@
   ansible.builtin.import_tasks: templates.yml
   tags: [docker]
 
+- name: Install Homepage status updates
+  ansible.builtin.import_tasks: homepage_status.yml
+  when: containers_setup_homepage_status | default(false)
+  tags: [docker]
+
 - name: Run docker compose
   ansible.builtin.command:
     cmd: docker compose up -d --remove-orphans --build --pull="always"

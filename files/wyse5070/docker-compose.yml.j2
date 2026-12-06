@@ -1,0 +1,128 @@
+x-service: &service
+  network_mode: host
+  restart: unless-stopped
+  logging:
+    driver: local
+
+services:
+  home-assistant:
+    <<: *service
+    image: ghcr.io/home-assistant/home-assistant:2026.11.3
+    environment:
+      TZ: {{ timezone }}
+    volumes:
+      - {{ containers_setup_data_dir }}/home-assistant:/config
+
+  matter-server:
+    <<: *service
+    image: ghcr.io/matter-js/matterjs-server:1.6.1
+    environment:
+      LISTEN_ADDRESS: 127.0.0.1
+      PRIMARY_INTERFACE: {{ de_lan_interface | to_json }}
+      TZ: {{ timezone }}
+    volumes:
+      - matter:/data
+
+{% if de_thread_device %}
+  otbr:
+    <<: *service
+    image: openthread/border-router:v2026.12.0
+    cap_add: [NET_ADMIN]
+    devices:
+      - {{ (de_thread_device ~ ':/dev/thread-radio') | to_json }}
+      - /dev/net/tun
+    environment:
+      OT_INFRA_IF: {{ de_lan_interface | to_json }}
+      OT_RCP_DEVICE: "spinel+hdlc+uart:///dev/thread-radio?uart-baudrate={{ de_thread_baudrate | int }}{{ '&uart-flow-control' if de_thread_flow_control | bool else '' }}"
+      OT_REST_LISTEN_ADDR: 127.0.0.1
+      OT_WEB_LISTEN_ADDR: 127.0.0.1
+    volumes:
+      - otbr:/data
+
+{% endif %}
+  pihole:
+    <<: *service
+    image: pihole/pihole:2026.09.0
+    environment:
+      TZ: {{ timezone }}
+      FTLCONF_webserver_api_password: ${DE_PIHOLE_PASSWORD:?Set DE_PIHOLE_PASSWORD}
+      FTLCONF_webserver_port: '8053'
+      FTLCONF_dns_interface: {{ de_lan_interface | to_json }}
+      FTLCONF_dns_listeningMode: BIND
+      FTLCONF_dns_upstreams: '1.1.1.1;8.8.8.8'
+      FTLCONF_ntp_ipv4_active: 'false'
+      FTLCONF_ntp_ipv6_active: 'false'
+      FTLCONF_ntp_sync_active: 'false'
+    volumes:
+      - pihole:/etc/pihole
+
+  tailscale:
+    <<: *service
+    image: {{ tailscale_image }}
+    container_name: tailscale
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices:
+      - /dev/net/tun
+    environment:
+      TS_HOSTNAME: "{{ device_name }}"
+      TS_AUTHKEY: ${DE_TAILSCALE_AUTHKEY:-}
+      TS_AUTH_ONCE: 'true'
+      TS_USERSPACE: 'false'
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_EXTRA_ARGS: "{{ tailscale_extra_args }} --advertise-tags={{ tailscale_tag }}"
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tailscale:/var/lib/tailscale
+      - {{ containers_setup_configs_dir }}/tailscale:/config:ro
+
+  homepage:
+{% set homepage_tailnet = device_name ~ '.' ~ tailscale_tailnet_name ~ '.ts.net' %}
+    <<: *service
+    image: ghcr.io/gethomepage/homepage:v2.9.1
+    environment:
+      HOSTNAME: '0.0.0.0'
+      HOMEPAGE_ALLOWED_HOSTS: {{ [de_lan_ipv4 ~ ':3000', homepage_tailnet, homepage_tailnet ~ ':8443'] | join(',') | to_json }}
+      HOMEPAGE_VAR_WYSE5070_PIHOLE_PASSWORD: ${DE_PIHOLE_PASSWORD:?Set DE_PIHOLE_PASSWORD}
+    volumes:
+      - {{ containers_setup_configs_dir }}/homepage:/app/config
+      - {{ containers_setup_configs_dir }}/homepage-status:/app/public/homelab:ro
+
+  glances:
+    <<: *service
+    image: nicolargo/glances:4.5.7-full
+    pid: host
+    environment:
+      GLANCES_OPT: "-w -B 127.0.0.1 -t 10 --disable-plugin sensors,smart,raid,hddtemp,wifi,gpu,ports,irq,folders,amps"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /:/rootfs:ro
+      - /etc/os-release:/etc/os-release:ro
+    healthcheck:
+      test: [CMD, curl, -f, http://127.0.0.1:61208/api/4/status]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  netdata:
+    <<: *service
+    image: netdata/netdata:v2.12.0
+    hostname: {{ device_name }}
+    environment:
+      DISABLE_TELEMETRY: '1'
+    volumes:
+      - {{ containers_setup_configs_dir }}/netdata.conf:/etc/netdata/netdata.conf:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - netdata-lib:/var/lib/netdata
+      - netdata-cache:/var/cache/netdata
+
+volumes:
+  matter:
+{% if de_thread_device %}
+  otbr:
+{% endif %}
+  pihole:
+  tailscale:
+  netdata-lib:
+  netdata-cache:

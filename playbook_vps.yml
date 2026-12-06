@@ -58,7 +58,7 @@
             var: netstat_output.stdout_lines
           when: testing is defined and testing == 'true'
 
-- name: Configure VPS personal server.
+- name: Configure VPS
   hosts: vps
 
   vars_files:

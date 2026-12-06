@@ -2,7 +2,9 @@
 
 [![Test playbooks](https://github.com/k4black/personal-infra/actions/workflows/test.yml/badge.svg)](https://github.com/k4black/personal-infra/actions/workflows/test.yml)
 
-Ansible playbooks for the MacBooks, the Raspberry Pi 5 (`pi5`) and the VPS.
+Ansible playbooks for MacBooks, Raspberry Pi 5, Dell Wyse 5070, and a VPS.
+
+The [Wyse5070 homelab design](docs/design/2026-12-01-wyse5070-homelab.md) covers the planned Wyse deployment. [Open the service, storage, and network map](docs/wyse5070-homelab.html).
 
 Related repos, cloned next to this one into `~/Projects/personal/` by the MacBook playbook:
 
@@ -88,22 +90,77 @@ The playbook writes `~/.ssh/<item>.pub` from the agent before GitHub validation
 and repository clones, plus `~/.ssh/config.d/homelab`. The GitHub configuration
 selects `id_ed25519`, so that Bitwarden key item must be named `id_ed25519`.
 Its public file lets SSH select the agent key without a local private key.
-On a new Mac, run the MacBook playbook first: the pi5 and vps playbooks read `~/.ssh/id_ed25519.pub`.
+On a new Mac, run the MacBook playbook first: the Pi 5 and VPS playbooks read `~/.ssh/id_ed25519.pub`.
 `~/.ssh/config` comes from `.dotfiles`.
 
-### pi5
+### Raspberry Pi 5
 
 1. Flash Raspberry Pi OS Lite with the Raspberry Pi Imager: Wi-Fi, SSH, your public key.
 2. Storage disk: get its UUID with `sudo blkid` and set `storage_disk_uuid` in `vars/pi5.yml`.
 3. Router (FRITZ!Box):
-   - Home Network -> Network -> pi5: "Always assign this network device the same IPv4 address".
-   - Internet -> Account Information -> DNS Server: both fields = the pi5 IP, allow fallback to public DNS.
-   - Internet -> Permit Access -> Port Sharing: TCP `pi5_ssh_port` to pi5.
+   - Home Network -> Network -> Pi 5: "Always assign this network device the same IPv4 address".
+   - Internet -> Account Information -> DNS Server: both fields = the Pi 5 IP address, allow fallback to public DNS.
+   - Internet -> Permit Access -> Port Sharing: TCP `pi5_ssh_port` to Pi 5.
    - Internet -> Permit Access -> DynDNS: update URL
      `https://www.duckdns.org/update?domains=[DOMAIN]&token=[TOKEN]&ip=<ipaddr>&ipv6=<ip6addr>`.
-4. Run the pi5 playbook.
+4. Run the Pi 5 playbook.
 
-### Hermes (pi5)
+### Dell Wyse 5070
+
+Install Debian 13 on the Wyse. Set up an SSH user with sudo access and a key.
+Reserve a LAN address. Use `wyse5070` in inventory and resolve it on the controller.
+If needed, supply the bootstrap address with `-e ansible_host=[WYSE5070_LAN_IP]`.
+Keep port 53 free for Pi-hole and use independent DNS for Debian.
+
+Store `de_pihole_password` in BWS. The playbook reuses the shared Tailscale OAuth client.
+Enable MagicDNS and HTTPS in Tailscale for private Home Assistant and Homepage access.
+After the first run, approve the `wyse5070` exit node in the Tailscale admin console.
+Check the private URLs with `sudo docker exec tailscale tailscale serve status`.
+
+For Thread, check the exact Sonoff model and flash its OpenThread RCP firmware if needed.
+Store its stable `/dev/serial/by-id/...` path as `de_thread_device` in BWS.
+Pass `de_thread_baudrate` for that firmware. Add `de_thread_flow_control=true` if it requires UART flow control.
+The playbook starts OTBR only when `de_thread_device` is set.
+
+```bash
+ansible-playbook playbook_wyse5070.yml -u [WYSE5070_SSH_USER]
+ansible-playbook playbook_wyse5070.yml -u [WYSE5070_SSH_USER] -e de_thread_baudrate=[RCP_BAUD_RATE]
+```
+
+- Open Home Assistant at `http://[WYSE5070_LAN_IP]:8123`. Complete onboarding in the browser.
+- In Home Assistant, open **Settings → System → Network → HTTP server**.
+  Enable **Trust X-Forwarded-For** and add `127.0.0.1` to **Trusted proxies**.
+  Save the settings. Sign in after the restart and confirm the change within five minutes.
+- Use the Tailscale HTTPS URL as the Companion app external URL.
+- In **Settings → Devices & services**, add **Matter**. Enter `ws://127.0.0.1:5580/ws` in the server URL field.
+- For Thread, add the OpenThread Border Router integration at `http://127.0.0.1:8081`.
+- If OTBR has no dataset, create one before pairing. Use the commands below once on the Wyse.
+
+```bash
+cd /srv/configs
+sudo docker compose exec otbr ot-ctl dataset active
+# Continue only if OTBR has no active dataset.
+sudo docker compose exec otbr ot-ctl dataset init new
+sudo docker compose exec otbr ot-ctl dataset commit active
+sudo docker compose exec otbr ot-ctl ifconfig up
+sudo docker compose exec otbr ot-ctl thread start
+```
+
+- Select the Thread network in Home Assistant and send its credentials to the iPhone.
+- Pair a Wi-Fi device and a Thread device in the Home Assistant Companion app.
+- Use Matter sharing for Apple Home. Use HomeKit Bridge for selected entities that do not use Matter.
+- Open Homepage at `http://[WYSE5070_LAN_IP]:3000`. Use the Tailscale name with HTTPS port 8443 when remote.
+- Both Homepages have a **Wyse5070** tab and a **Pi5** tab.
+  Each service card shows a Docker dot and an HTTP dot when an HTTP check exists.
+  The server cards use local Glances for CPU, memory, and container statistics.
+  Open the Tailscale HTTPS URL to see both hosts’ results.
+- Test Pi-hole at port 53 over UDP and TCP before you advertise it in router DHCP.
+- If the router advertises IPv6 DNS, check that clients use the intended resolver. For global or ULA client addresses, set the LAN prefix in BWS as `de_lan_ipv6_cidr`.
+  Rerun the playbook after a LAN prefix or default gateway change.
+- If a network manager controls router advertisements, configure it to accept them with IPv6 forwarding active. Check device reports after a reboot with the exit node enabled.
+- Keep encrypted copies of `/srv/data/home-assistant` and the Matter, OTBR, Pi-hole and Tailscale volumes off the Wyse. Keep the Thread dataset and recovery credentials private.
+
+### Hermes (Pi 5)
 
 Store in BWS: `hermes_openrouter_api_key` ([OpenRouter](https://openrouter.ai/keys)),
 `hermes_telegram_bot_token` ([@BotFather](https://t.me/BotFather) `/newbot`),
@@ -113,7 +170,7 @@ Store in BWS: `hermes_openrouter_api_key` ([OpenRouter](https://openrouter.ai/ke
 - Chat: message the bot in Telegram.
 - Dashboard: `http://[PI5_IP]:9119` or `http://pi5.[TAILNET].ts.net:9119`, basic auth.
 
-### Anki (pi5), one-time AnkiWeb login
+### Anki (Pi 5), one-time AnkiWeb login
 
 1. Set `QT_QPA_PLATFORM: vnc` and publish `5900` on the `anki` service, deploy.
 2. Connect a VNC client to `vnc://[PI5_IP]:5900`, log into AnkiWeb, "Download from AnkiWeb".
@@ -126,6 +183,17 @@ Create an OAuth client with the `auth_keys` write scope and tag `tag:node`, and 
 mint a one-off tagged key per new node. In the admin console, check that each node
 shows "key expiry disabled".
 
+| Device | Linux and Tailscale name | Private web entry point |
+| --- | --- | --- |
+| Raspberry Pi 5 | `pi5` | `https://pi5.[TAILNET].ts.net/` (Homepage) |
+| Dell Wyse 5070 | `wyse5070` | `https://wyse5070.[TAILNET].ts.net:8443/` (Homepage), `https://wyse5070.[TAILNET].ts.net/` (Home Assistant) |
+| VPS | `vps` | Use the existing service links. |
+
+Run the full playbook for each host to set its Linux and Tailscale names. Check the names under **Machines**.
+Use the existing SSH endpoint for the first run. Legacy BWS keys and service DNS records still work.
+If a machine keeps a custom name, edit its name or enable automatic naming in Tailscale.
+Update any saved MagicDNS URLs.
+
 
 ## Run
 
@@ -134,12 +202,14 @@ ansible-playbook playbook_macbook.yml -e device_name=k4pro-i7 --ask-become-pass
 ansible-playbook playbook_macbook.yml -e device_name=k4pro-m3 -e macbook_profile=work --ask-become-pass
 ansible-playbook playbook_pi5.yml
 ansible-playbook playbook_vps.yml
+ansible-playbook playbook_wyse5070.yml -u [WYSE5070_SSH_USER]
 ```
 
 Containers only (configs + `docker compose up`):
 ```bash
 ansible-playbook playbook_pi5.yml --tags docker
 ansible-playbook playbook_vps.yml --tags docker
+ansible-playbook playbook_wyse5070.yml -u [WYSE5070_SSH_USER] --tags docker
 ```
 
 
@@ -162,7 +232,7 @@ BWS names that differ from the var: `base_domain` -> `domain`, `personal_email` 
 - Model: `default:` in `files/pi5/hermes-config.yaml.j2` (an OpenRouter model id).
 - Image tag: pinned in `files/pi5/docker-compose.yml.j2`.
 - Skill changes: Hermes sends a diff in Telegram. Apply it in `../.agents` with
-  `git apply`, commit, push. The pi5 clone pulls daily.
+  `git apply`, commit, push. The Pi 5 clone pulls daily.
 
 ### MacBook
 

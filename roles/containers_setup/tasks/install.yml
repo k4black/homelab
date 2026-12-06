@@ -2,11 +2,12 @@
 
 - name: Install python docker modules for remote docker management
   block:
-    - name: Install Python and python3-pip
+    - name: Install Python tools and cron
       ansible.builtin.package:
         name:
           - python3
           - python3-pip
+          - cron
         state: present
       become: true
 #    - name: Install docker module for Python  # TODO: uncomment when docker-compose will be used

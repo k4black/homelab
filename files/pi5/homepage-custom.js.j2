@@ -39,3 +39,5 @@
     attributeFilter: ["href"],
   });
 })();
+
+{{ lookup('ansible.builtin.template', playbook_dir ~ '/files/homepage/status.js.j2') }}

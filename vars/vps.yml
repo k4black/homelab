@@ -1,5 +1,5 @@
 username: "k4black"
-device_name: "hetzner"
+device_name: "vps"
 ssh_port: 22
 password: "{{ bws.vps_password }}"
 ssh_public_key_file: "~/.ssh/id_ed25519.pub"

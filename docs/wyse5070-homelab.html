@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homelab architecture</title>
+<style>
+:root { color-scheme:light; --bg:#f4f7f8; --paper:#ffffff; --ink:#192b35; --muted:#455c68; --line:#b6c8cf; --local:#096955; --private:#144b83; --local-bg:#e8f5ef; --private-bg:#edf4fc; --bad:#8b2f3e; --body:system-ui,sans-serif; --heading:ui-sans-serif,system-ui,sans-serif; --mono:ui-monospace,monospace }
+@media(prefers-color-scheme:dark) { :root:not([data-theme=light]) { color-scheme:dark; --bg:#101b22; --paper:#172631; --ink:#e7f2f7; --muted:#b0c5d0; --line:#476472; --local:#90e1c4; --private:#a9d2fa; --local-bg:#193a36; --private-bg:#203852; --bad:#ffadb9 } }
+:root[data-theme=dark] { color-scheme:dark; --bg:#101b22; --paper:#172631; --ink:#e7f2f7; --muted:#b0c5d0; --line:#476472; --local:#90e1c4; --private:#a9d2fa; --local-bg:#193a36; --private-bg:#203852; --bad:#ffadb9 }
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; background:var(--bg); color:var(--ink); font:1rem/1.6 var(--body) }
+a { color:var(--private); text-underline-offset:.18em }
+:focus-visible { outline:2px solid var(--private); outline-offset:3px }
+header { background:var(--paper); border-bottom:1px solid var(--line) }
+.frame { max-width:76rem; margin-inline:auto; padding-inline:clamp(1rem,4vw,3rem) }
+.header-inner { padding-block:2rem; display:grid; gap:.65rem }
+.meta { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; color:var(--muted); font-size:.88rem }
+h1,h2,h3,p,figure { margin:0 }
+h1,h2,h3 { font-family:var(--heading); line-height:1.22; text-wrap:balance }
+h1 { font-size:clamp(2rem,4vw,3rem); letter-spacing:-.04em }
+h2 { font-size:clamp(1.43rem,2.1vw,1.8rem); padding-top:1.35rem; border-top:1px solid var(--line); scroll-margin-top:1rem }
+h3 { font-size:1.2rem; padding-top:.45rem }
+p { max-width:68ch }
+.layout { display:grid; grid-template-columns:12rem minmax(0,1fr); gap:2.5rem; align-items:start; padding-block:1.75rem 3rem }
+nav { display:grid; gap:.5rem; position:sticky; top:1rem; font-size:.9rem }
+article { min-width:0; display:grid; gap:1rem }
+ul,ol { margin:0; padding-inline-start:1.5rem }
+li + li { margin-top:.4rem }
+code { font:.9em var(--mono); overflow-wrap:anywhere; background:var(--private-bg); color:var(--private); border-radius:.2rem; padding:.04em .23em }
+.table-wrap { overflow-x:auto; background:var(--paper); border:1px solid var(--line); border-radius:.45rem }
+table { border-collapse:collapse; width:100%; min-width:30rem }
+th,td { text-align:left; vertical-align:top; padding:.65rem .8rem; border-bottom:1px solid var(--line) }
+th { background:var(--private-bg); color:var(--private) }
+tr:last-child td { border-bottom:0 }
+td:first-child { font-weight:650; min-width:8rem }
+figure { margin-block:.3rem; padding:1rem; background:var(--paper); border:1px solid var(--line); border-radius:.45rem; display:grid; gap:.7rem }
+.layout-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.7rem }
+.machine { display:grid; align-content:start; gap:.55rem; padding:.75rem; border:1px solid var(--local); color:var(--local); background:var(--local-bg); border-radius:.3rem }
+.host-overview { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.host-overview h3 { padding-top:0 }
+.services { min-width:46rem }
+.services th[scope=row] { min-width:8rem }
+.machine.vm { color:var(--private); border-color:var(--private); background:var(--private-bg) }
+.guest { display:grid; gap:.18rem; padding:.45rem .55rem; border:1px solid var(--line); background:var(--paper); color:var(--ink); border-radius:.25rem }
+.radio { font-size:.88rem }
+
+.topo-figure { padding:0; gap:0; overflow:hidden }
+.topo-figure figcaption { padding:.85rem 1rem; color:var(--ink); font-weight:650; border-bottom:1px solid var(--line) }
+.topo-viewport { max-width:100%; overflow-x:auto }
+.topo-viewport:focus-visible { outline-offset:-3px }
+.topo-scroll-hint { display:none; padding:.45rem 1rem; font-size:.86rem; color:var(--muted) }
+.topology { display:block; width:100%; min-width:760px; height:auto }
+.topology text { fill:var(--ink); font-family:var(--body); font-size:14px }
+.topology .topo-base { fill:var(--paper) }
+.topology .topo-tail-fill { fill:var(--private-bg); stroke:var(--private) }
+.topology .topo-public-nodes { fill:var(--bg); stroke:var(--line) }
+.topology .topo-host { fill:var(--bg); stroke:var(--line) }
+.topology .topo-rule { stroke:var(--line) }
+.topology .topo-storage { fill:var(--local-bg); stroke:var(--local) }
+.topology .topo-title-text, .topology .topo-host-title { font-size:19px; font-weight:750 }
+.topology .topo-host-title { fill:var(--private) }
+.topology .topo-muted-text, .topology .topo-public-label { fill:var(--muted); font-size:13px }
+.topology .topo-group-title { font-weight:700; font-size:13px }
+.topology .topo-edge { fill:var(--private); font-size:12px; font-weight:650 }
+.topology .topo-storage-text { fill:var(--local); font-size:12px }
+.topology .topo-tail-line, .topology .topo-storage-line, .topology .topo-public-line { stroke-width:2; fill:none }
+.topology .topo-tail-line { stroke:var(--private) }
+.topology .topo-storage-line { stroke:var(--local) }
+.topology .topo-public-line { stroke:var(--muted); stroke-dasharray:5 4 }
+.topology .tail-marker { fill:var(--private) }
+.topology .public-marker { fill:var(--muted) }
+.topology .storage-marker { fill:var(--local) }
+.topology a:hover .topo-host, .topology a:focus-visible .topo-host { stroke:var(--private); stroke-width:3 }
+.topo-note { max-width:none; padding:.55rem 1rem .75rem; color:var(--muted); font-size:.88rem }
+@media(max-width:950px) { .topo-scroll-hint { display:block } }
+
+.map { display:grid; gap:.5rem }
+.flow { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr); align-items:center; gap:.7rem; color:var(--local) }
+.flow.private { color:var(--private) }
+.node { border:1px solid currentColor; border-radius:.3rem; background:var(--local-bg); padding:.42rem .55rem; font-weight:650; line-height:1.24; overflow-wrap:anywhere }
+.private .node { background:var(--private-bg) }
+.edge { display:grid; text-align:center; font-size:.86rem; line-height:1.2 }
+.edge svg { width:100%; height:.55rem; fill:none; stroke:currentColor }
+figcaption { font-size:.9rem; color:var(--muted) }
+.rollout { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.5rem; padding:0; counter-reset:step; list-style:none }
+.rollout li { counter-increment:step; margin:0; background:var(--local-bg); color:var(--local); padding:.5rem; font-weight:650 }
+.rollout li::before { content:counter(step) ". "; font-variant-numeric:tabular-nums }
+button { font:inherit; background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:.35rem; padding:.32rem .65rem; cursor:pointer }
+button:hover { border-color:var(--private) }
+.quiz { display:grid; gap:.8rem }
+fieldset { min-width:0; border:1px solid var(--line); display:grid; gap:.3rem; padding:.75rem; border-radius:.45rem }
+legend { padding-inline:.25rem; font-weight:650 }
+.option { text-align:left }
+.option[aria-pressed=true] { border-color:currentColor; font-weight:650 }
+.option[data-result=correct], .correct { color:var(--local) }
+.option[data-result=incorrect], .incorrect { color:var(--bad) }
+.feedback { min-height:1.5em }
+.tools { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem }
+footer { border-top:1px solid var(--line); padding-block:1.2rem; color:var(--muted) }
+@media(max-width:700px) { .layout { grid-template-columns:minmax(0,1fr); gap:1.3rem } .layout-options, .host-overview { grid-template-columns:minmax(0,1fr) } nav { position:static; display:flex; flex-wrap:wrap; gap:.4rem 1rem } .flow { gap:.4rem } .node { font-size:.82rem; padding:.35rem } .edge { font-size:.75rem } figure { padding:.65rem } .rollout { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media(max-width:700px) {
+  .services { min-width:0 }
+  .services thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .services tbody, .services tr, .services th, .services td { display:block }
+  .services tr + tr { border-top:1px solid var(--line) }
+  .services td { border:0; display:grid; grid-template-columns:5rem minmax(0,1fr); gap:.5rem; padding-block:.35rem; overflow-wrap:anywhere }
+  .services td:last-child { padding-bottom:.65rem }
+  .services td::before { content:attr(data-label); font-weight:650; color:var(--muted) }
+}
+@media print { :root { color-scheme:light!important; --bg:#fff!important; --paper:#fff!important; --ink:#111!important; --local:#064d40!important; --private:#103b64!important; --muted:#333!important } nav,button,.quiz,.topo-scroll-hint { display:none!important } .topology { min-width:0 } .layout { display:block } .table-wrap { overflow:visible } table { min-width:0 } figure,tr { break-inside:avoid } }
+</style>
+</head>
+<body>
+<header><div class="frame header-inner">
+<div class="meta"><span>Repository configuration</span><button type="button" id="theme" hidden>Switch theme</button></div>
+<h1>Homelab architecture</h1>
+<p>Follow the links from clients to the Tailnet, each server, and its storage. Select a server for its service inventory.</p>
+</div></header>
+<main class="frame layout">
+<nav aria-label="Contents"><a href="#overview">Topology</a><a href="#access">Access and sign-in</a><a href="#pi5">Pi 5</a><a href="#wyse5070">Wyse5070</a><a href="#vps">VPS</a><a href="#storage">Storage</a><a href="#networks">Networks</a><a href="#wyse5070-design">Wyse5070 design</a><a href="#section-6-implementation-phases">Implementation phases</a><a href="#section-8-open-questions-for-installation">Open questions for installation</a><a href="#check">Comprehension check</a></nav>
+<article>
+<h2 id="overview">Architecture overview</h2>
+<p>This map describes the Ansible and Compose configuration in the repository.</p>
+<figure class="topo-figure" aria-labelledby="topology-title">
+<figcaption id="topology-title">Network topology and service placement</figcaption>
+<p class="topo-scroll-hint">Scroll the diagram to see all three hosts.</p>
+<div class="topo-viewport" tabindex="0" role="region" aria-label="Scrollable homelab network diagram">
+<svg class="topology" viewBox="0 0 1024 667" role="group" aria-labelledby="map-title map-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="map-title">How Pi 5, Wyse5070, and VPS connect</title>
+<desc id="map-desc">MacBooks and phones connect to the three servers over the Tailnet. Foundry players reach VPS over public HTTPS. The servers have separate LAN or VPS networks and local storage. Select a host for its full inventory.</desc>
+<defs>
+<marker id="tail-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="tail-marker" d="M0 0l10 5-10 5z"/></marker>
+<marker id="public-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="public-marker" d="M0 0l10 5-10 5z"/></marker>
+<marker id="storage-tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="storage-marker" d="M0 0l10 5-10 5z"/></marker>
+</defs>
+<rect class="topo-base" width="1024" height="667"/>
+<rect class="topo-tail-fill" x="262" y="12" width="460" height="54" rx="8"/>
+<rect class="topo-public-nodes" x="783" y="12" width="196" height="54" rx="8"/>
+<path class="topo-tail-line" d="M492 66v52" marker-end="url(#tail-tip)"/>
+<rect class="topo-tail-fill" x="28" y="118" width="941" height="65" rx="8"/>
+<path class="topo-public-line" d="M942 66v34h58v149h-31" marker-end="url(#public-tip)"/>
+<path class="topo-tail-line" d="M174 183v14 M499 183v14 M824 183v14"/>
+<path class="topo-tail-line" d="M174 221v15" marker-end="url(#tail-tip)"/>
+<path class="topo-tail-line" d="M499 221v15" marker-end="url(#tail-tip)"/>
+<path class="topo-tail-line" d="M824 221v15" marker-end="url(#tail-tip)"/>
+
+<text class="topo-title-text" x="492" y="35" text-anchor="middle">MacBooks and phones</text>
+<text class="topo-muted-text" x="492" y="54" text-anchor="middle">Private web clients · exit-node users</text>
+<text class="topo-title-text" x="881" y="35" text-anchor="middle">Foundry players</text>
+<text class="topo-muted-text" x="881" y="54" text-anchor="middle">Internet browsers</text>
+<text class="topo-edge" x="508" y="96" text-anchor="start">Tailscale sign-in</text>
+<text class="topo-title-text" x="48" y="143" text-anchor="start">Tailnet</text>
+<text class="topo-muted-text" x="48" y="167" text-anchor="start">MagicDNS · access grants · opt-in exit nodes</text>
+<text class="topo-public-label" x="927" y="90" text-anchor="end">Public HTTPS</text>
+<text class="topo-edge" x="174" y="216" text-anchor="middle">Tailscale · Traefik HTTPS</text>
+<text class="topo-edge" x="499" y="216" text-anchor="middle">Tailscale Serve · HTTPS 443 / 8443</text>
+<text class="topo-edge" x="824" y="216" text-anchor="middle">Tailscale · private services</text>
+<a href="#pi5" aria-label="Pi 5 service details"><rect class="topo-host" x="28" y="236" width="291" height="285" rx="9"/>
+<text class="topo-host-title" x="44" y="265" text-anchor="start">Pi 5</text>
+<text class="topo-muted-text" x="44" y="288" text-anchor="start">Raspberry Pi 5 · LAN + Docker bridge</text>
+<path class="topo-rule" d="M44 300h259"/>
+<text class="topo-group-title" x="44" y="321" text-anchor="start">Web and DNS</text>
+<text class="topo-text" x="44" y="337" text-anchor="start">Traefik · Homepage · Pi-hole</text>
+<text class="topo-group-title" x="44" y="357" text-anchor="start">Media</text>
+<text class="topo-text" x="44" y="373" text-anchor="start">Jellyfin · Radarr · Sonarr · Transmission</text>
+<text class="topo-text" x="44" y="393" text-anchor="start">Prowlarr · FlareSolverr</text>
+<text class="topo-group-title" x="44" y="413" text-anchor="start">Apps</text>
+<text class="topo-text" x="44" y="429" text-anchor="start">Hermes · Anki · File Browser</text>
+<text class="topo-text" x="44" y="449" text-anchor="start">Time Machine</text>
+<text class="topo-group-title" x="44" y="469" text-anchor="start">Metrics and DNS records</text>
+<text class="topo-text" x="44" y="485" text-anchor="start">Netdata · Glances · MySpeed</text>
+<text class="topo-text" x="44" y="505" text-anchor="start">DuckDNS · Cloudflare DDNS</text>
+</a>
+<path class="topo-storage-line" d="M173.5 521v40" marker-end="url(#storage-tip)"/>
+<text class="topo-storage-text" x="183" y="546" text-anchor="start">Local state</text>
+<rect class="topo-storage" x="28" y="561" width="291" height="88" rx="8"/>
+<text class="topo-group-title" x="44" y="589" text-anchor="start">External disk · /mnt/storage</text>
+<text class="topo-text" x="44" y="608" text-anchor="start">Time Machine · /mnt/timemachine</text>
+<text class="topo-text" x="44" y="627" text-anchor="start">Host files · named volumes</text>
+<a href="#wyse5070" aria-label="Wyse5070 service details"><rect class="topo-host" x="353" y="236" width="291" height="285" rx="9"/>
+<text class="topo-host-title" x="369" y="265" text-anchor="start">Wyse5070</text>
+<text class="topo-muted-text" x="369" y="288" text-anchor="start">Dell Wyse 5070 · shared host network</text>
+<path class="topo-rule" d="M369 300h259"/>
+<text class="topo-group-title" x="369" y="321" text-anchor="start">Local home</text>
+<text class="topo-text" x="369" y="337" text-anchor="start">Home Assistant · Matter.js Server</text>
+<text class="topo-text" x="369" y="357" text-anchor="start">OTBR → Sonoff USB radio</text>
+<text class="topo-group-title" x="369" y="377" text-anchor="start">Local utilities</text>
+<text class="topo-text" x="369" y="393" text-anchor="start">Pi-hole · Homepage · Netdata</text>
+<text class="topo-group-title" x="369" y="413" text-anchor="start">Private HTTPS</text>
+<text class="topo-text" x="369" y="429" text-anchor="start">Tailscale Serve</text>
+<text class="topo-group-title" x="369" y="449" text-anchor="start">Device networks</text>
+<text class="topo-text" x="369" y="465" text-anchor="start">Matter over Wi-Fi · Thread mesh</text>
+</a>
+<path class="topo-storage-line" d="M498.5 521v40" marker-end="url(#storage-tip)"/>
+<text class="topo-storage-text" x="508" y="546" text-anchor="start">Local state</text>
+<rect class="topo-storage" x="353" y="561" width="291" height="88" rx="8"/>
+<text class="topo-group-title" x="369" y="589" text-anchor="start">128 GB SSD planned</text>
+<text class="topo-text" x="369" y="608" text-anchor="start">Home Assistant · /srv/data</text>
+<text class="topo-text" x="369" y="627" text-anchor="start">Matter and Thread · named volumes</text>
+<a href="#vps" aria-label="VPS service details"><rect class="topo-host" x="678" y="236" width="291" height="285" rx="9"/>
+<text class="topo-host-title" x="694" y="265" text-anchor="start">VPS</text>
+<text class="topo-muted-text" x="694" y="288" text-anchor="start">VPS · Docker bridge + host network</text>
+<path class="topo-rule" d="M694 300h259"/>
+<text class="topo-group-title" x="694" y="321" text-anchor="start">Public web entry</text>
+<text class="topo-text" x="694" y="337" text-anchor="start">Traefik → Foundry VTT</text>
+<text class="topo-group-title" x="694" y="357" text-anchor="start">Files and downloads</text>
+<text class="topo-text" x="694" y="373" text-anchor="start">File Browser · Transmission</text>
+<text class="topo-group-title" x="694" y="393" text-anchor="start">DNS and records</text>
+<text class="topo-text" x="694" y="409" text-anchor="start">Pi-hole · DuckDNS · Cloudflare DDNS</text>
+<text class="topo-group-title" x="694" y="429" text-anchor="start">Metrics</text>
+<text class="topo-text" x="694" y="445" text-anchor="start">Netdata · Glances · MySpeed</text>
+</a>
+<path class="topo-storage-line" d="M823.5 521v40" marker-end="url(#storage-tip)"/>
+<text class="topo-storage-text" x="833" y="546" text-anchor="start">Local state</text>
+<rect class="topo-storage" x="678" y="561" width="291" height="88" rx="8"/>
+<text class="topo-group-title" x="694" y="589" text-anchor="start">VPS disk · /srv/data</text>
+<text class="topo-text" x="694" y="608" text-anchor="start">Foundry worlds · downloads</text>
+<text class="topo-text" x="694" y="627" text-anchor="start">Service state · named volumes</text>
+</svg>
+</div>
+<p class="topo-note">Select a host for service and port details. The tables below show the one-way Homepage link and the conditional Netdata stream.</p>
+</figure>
+<h3 id="access">Access and sign-in paths</h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Authentication and access paths">
+<table><thead><tr><th scope="col">Connection</th><th scope="col">Network access</th><th scope="col">Sign-in or device trust</th></tr></thead><tbody>
+<tr><th scope="row">Ansible to a server</th><td>The MacBook uses the inventory SSH endpoint.</td><td>The Bitwarden SSH agent supplies the operator key. Ansible reads BWS on the controller.</td></tr>
+<tr><th scope="row">Tailnet client to a service</th><td>Tailscale authenticates devices. Tailnet grants control access. MagicDNS resolves the names.</td><td>HTTPS protects the web connection. Home Assistant uses its own account. The Hermes dashboard uses HTTP Basic Auth.</td></tr>
+<tr><th scope="row">Foundry player to VPS</th><td>Traefik terminates HTTPS and forwards traffic to Foundry VTT.</td><td>Foundry manages player access and its admin key. Ansible supplies the admin credentials from BWS.</td></tr>
+<tr><th scope="row">LAN clients and smart-home devices</th><td>Each LAN uses its own host and router policy. Matter discovery stays on the local network.</td><td>Wyse5070 Pi-hole uses a BWS-backed admin password. Apple Home uses a pairing code. Matter uses fabric credentials.</td></tr>
+</tbody></table>
+</div>
+<p><a href="../README.md">Operator setup</a> · <a href="../tasks/bws_load.yml">BWS loading</a> · <a href="../tasks/tailscale_create_key.yml">Tailnet enrollment</a></p>
+<div class="layout-options host-overview">
+<section class="machine"><h3><a href="#pi5">Pi 5</a></h3><span>Raspberry Pi 5 · Raspberry Pi OS</span><span>19 services</span></section>
+<section class="machine"><h3><a href="#wyse5070">Wyse5070</a></h3><span>Dell Wyse 5070 · bare-metal Debian 13</span><span>7 services + optional OTBR</span></section>
+<section class="machine"><h3><a href="#vps">VPS</a></h3><span>VPS · Docker Compose</span><span>11 services</span></section>
+</div><h3>Tailnet and controller</h3>
+<figure aria-label="Tailnet links and controller access"><div class="map"><div class="flow local"><span class="node">MacBooks</span><span class="edge"><span>Ansible via configured SSH endpoints</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Pi 5, Wyse5070, VPS</span></div><div class="flow private"><span class="node">MacBooks and phones</span><span class="edge"><span>MagicDNS · private service access</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Pi 5, Wyse5070, VPS</span></div><div class="flow private"><span class="node">Tailnet clients</span><span class="edge"><span>Opt-in exit traffic</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Pi 5, Wyse5070, or VPS</span></div><div class="flow private"><span class="node">Wyse5070 Homepage</span><span class="edge"><span>Browser link over Tailscale</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Pi 5 Homepage</span></div></div><figcaption>Ansible loads BWS on the controller. Server playbooks ship configuration and mint one-off Tailscale keys.</figcaption></figure>
+<p>MacBooks run the controller, Bitwarden SSH agent, and local desktop setup. They can send Time Machine backups to Pi 5. Each server runs its own Compose project.</p>
+<h3>Web entry points</h3>
+<figure aria-label="Web entry points"><div class="map"><div class="flow private"><span class="node">Tailnet browser</span><span class="edge"><span>Pi 5 MagicDNS HTTPS 443</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Traefik → Homepage</span></div><div class="flow private"><span class="node">Tailnet browser</span><span class="edge"><span>Wyse5070 MagicDNS HTTPS 443</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Serve → Home Assistant</span></div><div class="flow private"><span class="node">Tailnet browser</span><span class="edge"><span>Wyse5070 MagicDNS HTTPS 8443</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Serve → Homepage</span></div><div class="flow local"><span class="node">Foundry players</span><span class="edge"><span>Configured public HTTPS hostname</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">VPS Traefik → Foundry VTT</span></div></div><figcaption>Use BWS for the actual DNS names. Compose port bindings describe the host. Firewall rules determine access.</figcaption></figure>
+<p>Pi 5 and Wyse5070 each run Homepage. Each dashboard shows both device tabs, service status, and widgets over Tailscale.</p>
+<h2 id="pi5">Pi 5</h2><p>Raspberry Pi 5 · Raspberry Pi OS. <a href="../playbook_pi5.yml">playbook_pi5.yml</a> · <a href="../files/pi5/docker-compose.yml.j2">Compose source</a></p>
+<figure aria-label="Pi 5 media and backup paths"><div class="map"><div class="flow local"><span class="node">Prowlarr</span><span class="edge"><span>Indexers</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Radarr and Sonarr</span></div><div class="flow local"><span class="node">Radarr and Sonarr</span><span class="edge"><span>Download jobs</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Transmission</span></div><div class="flow local"><span class="node">Transmission</span><span class="edge"><span>Writes torrents · imports share disk</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">External storage</span></div><div class="flow local"><span class="node">External storage</span><span class="edge"><span>Media library read</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Jellyfin</span></div></div><figcaption>Transmission and both importers see the same /data filesystem so imports can use hardlinks.</figcaption></figure>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Pi 5 service inventory"><table class="services"><thead><tr><th scope="col">Service</th><th scope="col">Role</th><th scope="col">Network</th><th scope="col">State or storage</th></tr></thead><tbody>
+<tr data-service="myspeed"><th scope="row">MySpeed</th><td data-label="Role">Records internet speed tests. Homepage reads the local service.</td><td data-label="Network">HTTP 5216</td><td data-label="Storage">/srv/data/myspeed</td></tr>
+<tr data-service="traefik"><th scope="row">Traefik</th><td data-label="Role">Routes Homepage and Pi-hole. Shares the Tailscale socket for certificates.</td><td data-label="Network">HTTP 80 · HTTPS 443 · dashboard 8080</td><td data-label="Storage">/srv/configs/traefik-*.yml · /srv/data/traefik-letsencrypt</td></tr>
+<tr data-service="duckdns"><th scope="row">DuckDNS</th><td data-label="Role">Updates the configured DuckDNS record.</td><td data-label="Network">Outbound DNS updates</td><td data-label="Storage">Container runtime</td></tr>
+<tr data-service="cloudflare-ddns"><th scope="row">Cloudflare DDNS</th><td data-label="Role">Updates the configured Cloudflare service records.</td><td data-label="Network">Outbound Cloudflare API</td><td data-label="Storage">Container runtime</td></tr>
+<tr data-service="pihole"><th scope="row">Pi-hole</th><td data-label="Role">Answers DNS and serves split-horizon records. Netdata polls its local API.</td><td data-label="Network">TCP and UDP 53 · admin 8053 · Traefik</td><td data-label="Storage">/srv/configs/pihole · /srv/configs/pihole-dnsmasq.d</td></tr>
+<tr data-service="homepage"><th scope="row">Homepage</th><td data-label="Role">Reads local Docker labels and metrics. VPS Glances widgets require a configured Tailscale address.</td><td data-label="Network">HTTP 3000 · Traefik HTTPS</td><td data-label="Storage">/srv/configs/homepage-config</td></tr>
+<tr data-service="timemachine"><th scope="row">Time Machine (Samba)</th><td data-label="Role">Accepts Time Machine backups from Macs over SMB.</td><td data-label="Network">TCP 139/445 · UDP 137/138</td><td data-label="Storage">/mnt/timemachine · Samba named volumes</td></tr>
+<tr data-service="jellyfin"><th scope="row">Jellyfin</th><td data-label="Role">Streams media from the library. It reads the media mount.</td><td data-label="Network">HTTP 8096 · UDP 7359 discovery</td><td data-label="Storage">/srv/data/jellyfin · /mnt/storage/media (read-only)</td></tr>
+<tr data-service="prowlarr"><th scope="row">Prowlarr</th><td data-label="Role">Supplies indexers to Radarr and Sonarr. Selected indexers use FlareSolverr.</td><td data-label="Network">HTTP 9696</td><td data-label="Storage">/srv/data/prowlarr/config</td></tr>
+<tr data-service="radarr"><th scope="row">Radarr</th><td data-label="Role">Requests movie downloads from Transmission and imports them into the movie library.</td><td data-label="Network">HTTP 7878</td><td data-label="Storage">/srv/data/radarr/config · /mnt/storage</td></tr>
+<tr data-service="flaresolverr"><th scope="row">FlareSolverr</th><td data-label="Role">Handles requests for Prowlarr indexers that use its proxy tag.</td><td data-label="Network">HTTP 8191</td><td data-label="Storage">Container runtime</td></tr>
+<tr data-service="sonarr"><th scope="row">Sonarr</th><td data-label="Role">Requests TV downloads from Transmission and imports them into the TV library.</td><td data-label="Network">HTTP 8989</td><td data-label="Storage">/srv/data/sonarr/config · /mnt/storage</td></tr>
+<tr data-service="hermes"><th scope="row">Hermes</th><td data-label="Role">Connects Telegram, OpenRouter, and the local AnkiConnect endpoint. A host cron updates its skills checkout.</td><td data-label="Network">HTTP 9119 · Docker bridge to AnkiConnect</td><td data-label="Storage">/srv/data/hermes · /srv/data/hermes/.agents</td></tr>
+<tr data-service="anki"><th scope="row">Anki and AnkiConnect</th><td data-label="Role">Runs headless and can sync with AnkiWeb once configured. Hermes uses its bridge endpoint.</td><td data-label="Network">HTTP 8765</td><td data-label="Storage">Named volumes anki-data and anki-export</td></tr>
+<tr data-service="filebrowser"><th scope="row">File Browser</th><td data-label="Role">Provides access to the external disk and the service data tree.</td><td data-label="Network">HTTP 8181</td><td data-label="Storage">/srv/data/filebrowser · /mnt/storage · /srv/data</td></tr>
+<tr data-service="transmission"><th scope="row">Transmission</th><td data-label="Role">Downloads to the same filesystem that Radarr and Sonarr use for imports.</td><td data-label="Network">HTTP 9091 · TCP and UDP peers 51413</td><td data-label="Storage">/srv/configs/transmission-config · /mnt/storage/torrents</td></tr>
+<tr data-service="glances"><th scope="row">Glances</th><td data-label="Role">Provides local CPU, memory, and container widgets to Homepage.</td><td data-label="Network">HTTP 61208</td><td data-label="Storage">Docker and host metrics</td></tr>
+<tr data-service="netdata"><th scope="row">Netdata</th><td data-label="Role">Collects local metrics. The VPS stream and receiver become active when the VPS address is set.</td><td data-label="Network">Host network · TCP 19999</td><td data-label="Storage">/srv/configs/netdata-config · netdata-lib and netdata-cache volumes</td></tr>
+<tr data-service="tailscale"><th scope="row">Tailscale</th><td data-label="Role">Joins the tailnet and advertises an exit node. Traefik uses its local socket.</td><td data-label="Network">Host network · tailscale0</td><td data-label="Storage">/srv/data/tailscale · tailscale-socket volume</td></tr>
+</tbody></table></div>
+<h2 id="wyse5070">Wyse5070</h2><p>Dell Wyse 5070 · bare-metal Debian 13. <a href="../playbook_wyse5070.yml">playbook_wyse5070.yml</a> · <a href="../files/wyse5070/docker-compose.yml.j2">Compose source</a></p>
+<figure aria-label="Wyse5070 Matter paths"><div class="map"><div class="flow local"><span class="node">Home Assistant</span><span class="edge"><span>Local WebSocket</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Matter.js Server</span></div><div class="flow local"><span class="node">Matter.js Server</span><span class="edge"><span>LAN IPv6 and mDNS</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Matter over Wi-Fi</span></div><div class="flow local"><span class="node">Matter.js Server</span><span class="edge"><span>IPv6 route to the Thread mesh</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">OTBR → Sonoff radio</span></div><div class="flow local"><span class="node">Sonoff radio</span><span class="edge"><span>Thread mesh</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Matter over Thread</span></div></div><figcaption>Home Assistant pairs devices first. Matter multi-admin can share them with Apple Home.</figcaption></figure>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Wyse5070 service inventory"><table class="services"><thead><tr><th scope="col">Service</th><th scope="col">Role</th><th scope="col">Network</th><th scope="col">State or storage</th></tr></thead><tbody>
+<tr data-service="home-assistant"><th scope="row">Home Assistant</th><td data-label="Role">Runs local automations. HomeKit Bridge can expose selected entities after app setup.</td><td data-label="Network">LAN HTTP 8123 · Serve HTTPS 443</td><td data-label="Storage">/srv/data/home-assistant</td></tr>
+<tr data-service="matter-server"><th scope="row">Matter.js Server</th><td data-label="Role">Home Assistant uses the local WebSocket. The server reaches Wi-Fi devices on the LAN and Thread devices via OTBR.</td><td data-label="Network">Loopback WebSocket 5580 · LAN IPv6 and mDNS</td><td data-label="Storage">Named volume matter</td></tr>
+<tr data-service="otbr"><th scope="row">OpenThread Border Router</th><td data-label="Role">Starts when the Sonoff USB radio is configured. Routes between the LAN and Thread mesh.</td><td data-label="Network">Loopback REST 8081 · USB serial and wpan0</td><td data-label="Storage">Named volume otbr</td></tr>
+<tr data-service="pihole"><th scope="row">Pi-hole</th><td data-label="Role">Answers local DNS. The router can advertise it after direct tests pass.</td><td data-label="Network">LAN TCP and UDP 53 · admin 8053</td><td data-label="Storage">Named volume pihole</td></tr>
+<tr data-service="tailscale"><th scope="row">Tailscale and Serve</th><td data-label="Role">Advertises an exit node. Serve forwards private HTTPS to Home Assistant and Homepage.</td><td data-label="Network">Host network · tailscale0 · HTTPS 443 and 8443</td><td data-label="Storage">Named volume tailscale · /srv/configs/tailscale</td></tr>
+<tr data-service="homepage"><th scope="row">Homepage</th><td data-label="Role">Shows service cards and widgets for Wyse5070 and Pi 5.</td><td data-label="Network">LAN HTTP 3000 · Serve HTTPS 8443</td><td data-label="Storage">/srv/configs/homepage</td></tr>
+<tr data-service="glances"><th scope="row">Glances</th><td data-label="Role">Provides system and container metrics to Homepage.</td><td data-label="Network">Loopback TCP 61208</td><td data-label="Storage">Samples in memory</td></tr>
+<tr data-service="netdata"><th scope="row">Netdata</th><td data-label="Role">Collects host metrics with local retention.</td><td data-label="Network">LAN TCP 19999</td><td data-label="Storage">/srv/configs/netdata.conf · netdata-lib and netdata-cache volumes</td></tr>
+</tbody></table></div>
+<h2 id="vps">VPS</h2><p>VPS · Docker Compose. <a href="../playbook_vps.yml">playbook_vps.yml</a> · <a href="../files/vps/docker-compose.yml.j2">Compose source</a></p>
+<figure aria-label="VPS application data paths"><div class="map"><div class="flow local"><span class="node">Traefik</span><span class="edge"><span>HTTP and WebSocket proxy</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Foundry VTT</span></div><div class="flow local"><span class="node">Foundry VTT</span><span class="edge"><span>Stores worlds and assets</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Foundry data</span></div><div class="flow local"><span class="node">Transmission</span><span class="edge"><span>Writes downloads</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Downloads directory</span></div><div class="flow local"><span class="node">File Browser</span><span class="edge"><span>Mounts both data trees</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Foundry and downloads</span></div></div><figcaption>VPS uses its own host storage. The Compose files define no shared filesystem between VPS and Pi 5.</figcaption></figure>
+<div class="table-wrap" tabindex="0" role="region" aria-label="VPS service inventory"><table class="services"><thead><tr><th scope="col">Service</th><th scope="col">Role</th><th scope="col">Network</th><th scope="col">State or storage</th></tr></thead><tbody>
+<tr data-service="myspeed"><th scope="row">MySpeed</th><td data-label="Role">Records internet speed tests for VPS.</td><td data-label="Network">HTTP 5216 published</td><td data-label="Storage">/srv/data/myspeed</td></tr>
+<tr data-service="duckdns"><th scope="row">DuckDNS</th><td data-label="Role">Updates the configured DuckDNS record.</td><td data-label="Network">Outbound DNS updates</td><td data-label="Storage">Container runtime</td></tr>
+<tr data-service="cloudflare-ddns"><th scope="row">Cloudflare DDNS</th><td data-label="Role">Updates the configured Cloudflare service records.</td><td data-label="Network">Outbound Cloudflare API</td><td data-label="Storage">Container runtime</td></tr>
+<tr data-service="pihole"><th scope="row">Pi-hole</th><td data-label="Role">Provides DNS and local records on VPS.</td><td data-label="Network">TCP and UDP 53 · admin 8053 published</td><td data-label="Storage">/srv/configs/pihole · /srv/configs/pihole-dnsmasq.d</td></tr>
+<tr data-service="traefik"><th scope="row">Traefik</th><td data-label="Role">Terminates HTTPS for Foundry VTT. Loads Docker routes and file configuration.</td><td data-label="Network">HTTP 80 · HTTPS 443 · TCP 8080 published</td><td data-label="Storage">/srv/configs/traefik-*.yml · /srv/data/traefik-letsencrypt</td></tr>
+<tr data-service="foundryvtt"><th scope="row">Foundry VTT</th><td data-label="Role">Serves tabletop games and WebSocket sessions through Traefik.</td><td data-label="Network">Traefik HTTPS · TCP 30000 published</td><td data-label="Storage">/srv/data/foundryvtt</td></tr>
+<tr data-service="filebrowser"><th scope="row">File Browser</th><td data-label="Role">Mounts VPS downloads and Foundry data as separate paths.</td><td data-label="Network">HTTP 8181 published</td><td data-label="Storage">/srv/data/filebrowser · /srv/data/downloads · /srv/data/foundryvtt</td></tr>
+<tr data-service="transmission"><th scope="row">Transmission</th><td data-label="Role">Writes to downloads shared with the VPS File Browser.</td><td data-label="Network">HTTP 9091 · TCP and UDP peers 51413</td><td data-label="Storage">/srv/configs/transmission-config · /srv/data/downloads</td></tr>
+<tr data-service="glances"><th scope="row">Glances</th><td data-label="Role">Provides VPS system and container metrics. Pi 5 can display them when configured.</td><td data-label="Network">HTTP 61208 published</td><td data-label="Storage">Docker and host metrics</td></tr>
+<tr data-service="netdata"><th scope="row">Netdata</th><td data-label="Role">Defines a stream to Pi 5 and a receiver for Pi 5 metrics.</td><td data-label="Network">Host network · TCP 19999</td><td data-label="Storage">/srv/configs/netdata-config · netdata-lib and netdata-cache volumes</td></tr>
+<tr data-service="tailscale"><th scope="row">Tailscale</th><td data-label="Role">Joins the tailnet and advertises an exit node. Traefik can use its local socket.</td><td data-label="Network">Host network · tailscale0</td><td data-label="Storage">/srv/data/tailscale · tailscale-socket volume</td></tr>
+</tbody></table></div>
+<h2 id="storage">Storage and persistence</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Storage map"><table><thead><tr><th scope="col">Host or source</th><th scope="col">Storage</th><th scope="col">Consumers</th></tr></thead><tbody>
+<tr><th scope="row">Pi 5 external disk</th><td>ext4 at <code>/mnt/storage</code>. The playbook mounts it by UUID.</td><td>Transmission and the importers share torrents and media. Jellyfin reads media. File Browser mounts the tree. The playbook also creates a backups directory.</td></tr>
+<tr><th scope="row">Pi 5 Time Machine</th><td>Host path <code>/mnt/timemachine</code> and separate Samba volumes.</td><td>MacBooks → SMB → backups. The current playbook defines an ext4 mount for <code>/mnt/storage</code>. The Time Machine source path comes from its Compose bind.</td></tr>
+<tr><th scope="row">Each Linux server</th><td><code>/srv/configs</code> for Compose and rendered files. <code>/srv/data</code> and Docker named volumes hold service state.</td><td>Each host manages its own data. Verify each backup destination before you rely on it.</td></tr>
+<tr><th scope="row">Wyse5070 SSD</th><td>128 GB M.2 in the design. Home Assistant uses a bind mount. Matter and OTBR use named volumes.</td><td>Keep Home Assistant state, Matter fabric data, and Thread state available for recovery.</td></tr>
+<tr><th scope="row">VPS VPS disk</th><td><code>/srv/data/foundryvtt</code> and <code>/srv/data/downloads</code>.</td><td>Foundry owns its data. Transmission owns downloads. VPS File Browser mounts both.</td></tr>
+</tbody></table></div>
+<p><a href="../playbook_pi5.yml">Pi 5 mount and directories</a> · <a href="../vars/pi5.yml">Pi 5 storage configuration</a> · <a href="../files/vps/docker-compose.yml.j2">VPS mounts</a></p>
+<h2 id="networks">Network boundaries and monitoring</h2>
+
+<figure aria-label="Docker and host network boundaries"><div class="map"><div class="flow local"><span class="node">Pi 5 bridge</span><span class="edge"><span>Published ports through host</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Pi 5 LAN and tailnet</span></div><div class="flow local"><span class="node">VPS bridge</span><span class="edge"><span>Published ports through host</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">VPS host and tailnet</span></div><div class="flow local"><span class="node">Wyse5070 containers</span><span class="edge"><span>Shared host network</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Wyse5070 LAN and tailnet</span></div><div class="flow private"><span class="node">VPS Netdata</span><span class="edge"><span>TCP 19999 · conditional receiver</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Pi 5 Netdata</span></div></div><figcaption>Each Docker bridge is local to one host. Netdata uses the host network for its tailnet stream.</figcaption></figure>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Network and monitoring map"><table><thead><tr><th scope="col">Boundary</th><th scope="col">Configuration</th></tr></thead><tbody>
+<tr><th scope="row">Pi 5 and VPS Docker networks</th><td>Each host uses its own Docker bridge. Pi-hole has a fixed address on its bridge. Netdata and Tailscale use host networking. Compose publishes the ports shown in the service tables.</td></tr>
+<tr><th scope="row">Wyse5070 host network</th><td>All services use Debian host networking. The firewall scopes LAN services and restricts exit-node forwarding. Matter.js and OTBR administration use loopback. Keep local IPv6 and mDNS available for discovery.</td></tr>
+<tr><th scope="row">Tailnet</th><td>Pi 5, Wyse5070, and VPS run kernel-mode Tailscale on their hosts. Access depends on tailnet grants. Client traffic uses an exit node only after the client selects it.</td></tr>
+<tr><th scope="row">DNS and web routing</th><td>Pi 5 and VPS update configured DNS records with DuckDNS and Cloudflare DDNS. Pi 5 Pi-hole renders split-horizon records. Pi 5 and VPS use Traefik. Wyse5070 uses Tailscale Serve for its two private HTTPS endpoints.</td></tr>
+<tr><th scope="row">VPS ↔ Pi 5 telemetry</th><td>VPS targets Pi 5 Netdata on TCP 19999. Pi 5 enables its VPS stream and receiver only when the VPS tailnet address is set. Git leaves that value empty. The same condition controls the VPS Glances widgets on Pi 5.</td></tr>
+<tr><th scope="row">Wyse5070 telemetry</th><td>Netdata stores metrics locally. The Wyse5070 Compose configuration defines no stream to either peer.</td></tr>
+</tbody></table></div>
+<p><a href="../files/wyse5070/firewall.nft.j2">Wyse5070 firewall</a> · <a href="../files/wyse5070/tailscale-serve.json">Wyse5070 Serve routes</a> · <a href="../files/pi5/netdata-stream.conf.j2">Pi 5 stream</a> · <a href="../files/vps/netdata-stream.conf.j2">VPS stream</a> · <a href="../vars/all.yml">Shared network variables</a></p>
+<h2 id="wyse5070-design">Wyse5070 design and setup</h2>
+<p>Wyse5070 uses layout A. The original comparison and setup steps follow.</p>
+<h2 id="section-1-problem-and-context">1. Problem and context</h2>
+<p>Wyse5070 is a Dell Wyse 5070. It has a Celeron J4105, 8 GB DDR4 and a 128 GB M.2 SSD. Pi 5 is a Raspberry Pi 5. VPS is a VPS. The MacBooks keep their current roles. The Wyse5070 site needs local DNS and smart-home control if Pi 5 or VPS is offline.</p>
+<h2 id="section-2-goals-and-scope">2. Goals and scope</h2>
+<ul>
+<li>Compare bare-metal Debian with Docker against Proxmox with Home Assistant OS (HAOS) and a Debian utilities VM.</li>
+<li>Run Home Assistant, Matter over Wi-Fi and Thread, Pi-hole, a Wyse5070 Tailscale exit node, Netdata and Homepage.</li>
+<li>Use the existing Sonoff dongle for Thread if the model and firmware support OpenThread RCP. Start without an Apple home hub.</li>
+<li>Support Apple Home for Matter devices and selected Home Assistant entities. Provide private access to the Home Assistant app through Tailscale.</li>
+<li>Use the MacBook controller and BWS. Defer cluster failover, full LAN routing, cameras and media workloads.</li>
+</ul>
+<h2 id="section-3-decisions-and-recommendations">3. Decisions and recommendations</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Comparison table"><table><thead><tr><th scope="col">Decision</th><th scope="col">Basis</th></tr></thead><tbody>
+<tr><td>Compare both layouts</td><td>Bare-metal Debian is the recommended first trial. It fits the preferred Docker workflow and shares RAM across one Linux system. Choose HAOS if the Thread trial fails or managed Matter support matters more than resource use.</td></tr>
+<tr><td>Compare both Matter pairing orders</td><td>Start in Home Assistant. The Wyse5070 site has no Apple smart-home devices or Apple home hub. Share Matter devices with Apple Home through multi-admin when local Apple control is useful.</td></tr>
+<tr><td>Operate Wyse5070 locally</td><td>Keep Pi-hole on the Wyse5070 LAN for the first rollout. Keep Wyse5070 egress opt-in. Preserve existing exit nodes and tailnet DNS. These are rollout defaults for either layout.</td></tr>
+<tr><td>Keep backups outside the Wyse</td><td>An independent copy covers SSD failure. Keep the Home Assistant state, Matter fabric data and Thread network credentials together in the recovery plan.</td></tr>
+</tbody></table></div>
+<h2 id="section-4-verified-repository-facts">4. Verified repository facts</h2>
+<ul>
+<li>Inventory lists Pi 5, Wyse5070, VPS, and the MacBook group. Linux CI checks idempotence for Pi 5 and VPS with <code>testing=true</code>. <a href="../inventory.ini#L1">Inventory</a>, <a href="../inventory-test.ini#L1">test inventory</a>, <a href="../.github/workflows/test.yml#L162">Linux CI</a>.</li>
+<li>Pi 5 and VPS call BWS and the shared container role. The role templates Compose and protects secret files. The role runs Compose under <code>run_docker</code>. <a href="../playbook_pi5.yml#L70">Pi 5</a>, <a href="../playbook_vps.yml#L70">VPS</a>, <a href="../playbook_pi5.yml#L370">role caller</a>, <a href="../roles/containers_setup/tasks/templates.yml#L3">templates</a>, <a href="../roles/containers_setup/tasks/main.yml#L11">run</a>.</li>
+<li>Both Linux stacks use kernel-mode Tailscale and shared exit-node arguments. The join task probes the container and mints a key when the node needs one. <a href="../files/pi5/docker-compose.yml.j2#L713">Pi 5</a>, <a href="../files/vps/docker-compose.yml.j2#L259">VPS</a>, <a href="../vars/all.yml#L89">flags</a>, <a href="../tasks/tailscale_mint_key.yml#L10">join task</a>.</li>
+<li>Pi 5 playbook renders a Home Assistant configuration. The Compose service is commented out. Start with a fresh Wyse5070 instance unless a real backup exists outside the repo. <a href="../playbook_pi5.yml#L414">Template task</a>, <a href="../files/pi5/docker-compose.yml.j2#L232">Compose</a>.</li>
+<li>Pi 5 stack already has Pi-hole, Homepage, Glances, MySpeed and Netdata. Pi 5 Netdata stream configuration depends on VPS address. That variable is empty in Git. <a href="../files/pi5/docker-compose.yml.j2#L127">Pi-hole</a>, <a href="../files/pi5/docker-compose.yml.j2#L183">Homepage</a>, <a href="../files/pi5/docker-compose.yml.j2#L645">Glances and Netdata</a>, <a href="../files/pi5/docker-compose.yml.j2#L29">MySpeed</a>, <a href="../files/pi5/netdata-stream.conf.j2#L3">stream</a>, <a href="../vars/all.yml#L49">variable</a>.</li>
+</ul>
+<h2 id="section-5-design">5. Design</h2>
+<h3>Layouts and resource use</h3>
+
+<figure aria-label="Deployment layouts">
+<div class="layout-options">
+<section class="machine" aria-label="Bare-metal Debian">
+<strong>A · Debian on the Wyse</strong>
+<div class="guest"><strong>Docker Compose</strong><span>Home Assistant Container, Matter.js and OTBR</span><span>Pi-hole, Tailscale, Netdata and Homepage</span></div>
+<span class="radio">Sonoff USB → OTBR container</span>
+</section>
+<section class="machine vm" aria-label="Proxmox with two VMs">
+<strong>B · Proxmox on the Wyse</strong>
+<div class="guest"><strong>wyse5070-ha · HAOS</strong><span>Home Assistant, managed Matter Server and OTBR</span></div>
+<div class="guest"><strong>wyse5070-services · Debian</strong><span>Pi-hole, Tailscale, Netdata and Homepage</span></div>
+<span class="radio">Sonoff USB → HAOS via USB passthrough</span>
+</section>
+</div>
+<figcaption>Both layouts use the same Wyse, Ethernet LAN and Thread radio.</figcaption>
+</figure>
+
+<div class="table-wrap" tabindex="0" role="region" aria-label="Comparison table"><table><thead><tr><th scope="col">Topic</th><th scope="col">A · Bare-metal Debian and Docker</th><th scope="col">B · Proxmox with two VMs</th></tr></thead><tbody>
+<tr><td>Placement</td><td><code>wyse5070</code> runs Debian and Docker Compose. Home Assistant Container, Matter.js Server and OpenThread Border Router (OTBR) sit next to the utility services.</td><td><code>wyse5070</code> runs Proxmox. A bridged <code>wyse5070-ha</code> guest runs HAOS and the managed Matter Server and OTBR apps. A bridged <code>wyse5070-services</code> guest runs Debian, Docker and utilities.</td></tr>
+<tr><td>RAM</td><td>All services share the Debian kernel and memory pool. Measure memory at idle and under load before you set service limits.</td><td>Plan 3 GiB for HAOS and 2 GiB for Debian. Proxmox recommends 2 GB for the host OS and services, in addition to guest memory. The 5 GiB guest allocation plus the host allowance leaves limited headroom. These figures are sizing inputs. Actual use requires a measurement on the Wyse.</td></tr>
+<tr><td>CPU</td><td>Containers share the J4105’s four cores. Docker uses the host kernel. HA, Matter and routing compete when several services are busy.</td><td>Start with 2 vCPU for each guest. The guests share four physical cores. The hypervisor adds guest scheduling and virtual I/O. The effect on exit throughput and device response requires a local measurement.</td></tr>
+<tr><td>SSD</td><td>One filesystem holds container images, data and logs. Keep 20 GiB free as an initial target.</td><td>Start with a 32 GiB HAOS disk and a 24 GiB Debian disk. Account for Proxmox, ISO files and snapshots separately. Keep 20 GiB free as an initial target.</td></tr>
+<tr><td>Maintenance and recovery</td><td>Ansible manages the Compose stack and app versions. A host reboot interrupts every service. Restore persistent data on Debian before you start the stack.</td><td>HAOS manages its apps. A Debian guest reboot leaves HAOS online. Either guest can recover independently. A host reboot or SSD failure affects both guests.</td></tr>
+<tr><td>Matter and Thread</td><td>Upstream provides the Matter.js image for self-managed use. Debian owns the required IPv6, multicast and firewall behavior.</td><td>Home Assistant supports Matter Server as a managed HAOS app. Pass the Sonoff USB radio through to HAOS. Debian exit-node forwarding stays in the utility guest.</td></tr>
+</tbody></table></div>
+<p>Measure host RAM available, swap activity, CPU load, free SSD space and exit throughput. Record idle and concurrent results. For the concurrent test, run a backup and transfer traffic through the exit node while you toggle one Wi-Fi and one Thread device. Compare the same workload in either layout if you trial both. <a href="https://www.intel.com/content/www/us/en/products/sku/128989/intel-celeron-j4105-processor-4m-cache-up-to-2-50-ghz/specifications.html">Intel J4105 specifications</a>, <a href="https://docs.docker.com/engine/containers/run/">Docker architecture</a>, <a href="https://www.proxmox.com/en/products/proxmox-virtual-environment/requirements">Proxmox requirements</a>, <a href="https://contributors.home-assistant.io/os/operating-system/virtual-machine/">HAOS VM requirements</a>.</p>
+<h3>Site connections</h3>
+<figure aria-label="Wyse5070 LAN paths"><div class="map"><div class="flow local"><span class="node">Wyse5070 LAN</span><span class="edge"><span>DNS and Homepage</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Wyse5070 utilities</span></div><div class="flow local"><span class="node">Wyse5070 LAN</span><span class="edge"><span>HA app and discovery</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Home Assistant</span></div><div class="flow local"><span class="node">Wyse5070 utilities</span><span class="edge"><span>Private web proxy</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Home Assistant</span></div></div><figcaption>In A, the services share Debian. In B, Proxmox bridges both guests to Ethernet.</figcaption></figure><figure aria-label="Tailnet paths"><div class="map"><div class="flow private"><span class="node">MacBooks and phones</span><span class="edge"><span>Private access and exit traffic</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Wyse5070 utilities</span></div><div class="flow private"><span class="node">Wyse5070 utilities</span><span class="edge"><span>Optional metrics</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Pi 5</span></div><div class="flow private"><span class="node">MacBooks and phones</span><span class="edge"><span>Existing access</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Pi 5 and VPS</span></div></div><figcaption>Each arrow shows the request or stream direction.</figcaption></figure>
+<p>The Linux and Tailscale names are <code>wyse5070</code>, <code>pi5</code>, and <code>vps</code>. Connect the Wyse by Ethernet. In layout A, reserve one LAN address for Debian. In layout B, bridge both guests to the LAN through <code>vmbr0</code>. Reserve one address per guest and a management address for Proxmox. Use the same LAN for the commissioning iPhone, the Wyse, the border router and Wi-Fi Matter devices.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Comparison table"><table><thead><tr><th scope="col">Flow</th><th scope="col">Configuration and acceptance</th></tr></thead><tbody>
+<tr><td>Wyse5070 clients → Pi-hole</td><td>Publish TCP and UDP 53 on the utility LAN address. Keep DHCP on the router. Advertise the Pi-hole address after direct queries pass. Check IPv6 DNS advertisements and client encrypted DNS. Keep a router DNS rollback ready. Use persistent state and BWS-backed FTL settings. <a href="https://docs.pi-hole.net/docker/configuration/">Pi-hole Docker configuration</a>.</td></tr>
+<tr><td>Tailnet clients → Wyse5070 internet</td><td>Run kernel-mode Tailscale on the utility host with persistent state and IPv4/IPv6 forwarding. Reuse tagged enrollment. Use scoped access grants. Approve the exit node once in the admin console. Select it per client. Keep deployment and exit-node resolver DNS independent of Pi-hole at launch. <a href="https://tailscale.com/docs/features/exit-nodes/use?tab=linux">Exit-node DNS</a>, <a href="https://tailscale.com/docs/reference/syntax/policy-file">tailnet policy</a>.</td></tr>
+<tr><td>Local apps and tailnet apps → Home Assistant</td><td>Use the Home Assistant LAN address on port 8123. Use Tailscale Serve HTTPS for the remote app. In A, Serve proxies to the host-networked Home Assistant port. In B, Serve proxies through a local Caddy listener to the HAOS guest. Configure Home Assistant to trust the immediate proxy. Set the Companion app URLs and test WebSockets over mobile data. <a href="https://tailscale.com/docs/reference/tailscale-cli/serve">Tailscale Serve</a>, <a href="https://www.home-assistant.io/integrations/http/">Home Assistant HTTP</a>.</td></tr>
+<tr><td>Operators → Homepage and admin screens</td><td>Serve Homepage on the Wyse5070 LAN and over a separate private HTTPS port. Set <code>HOMEPAGE_ALLOWED_HOSTS</code> to the actual names and ports. Link the Wyse5070 services, Pi 5 and VPS. Keep admin surfaces on trusted paths. If layout B needs remote Proxmox maintenance, use a key-based SSH jump through <code>wyse5070-services</code>. <a href="https://gethomepage.dev/installation/">Homepage setup</a>.</td></tr>
+<tr><td>Netdata → local display and Pi 5</td><td>Collect CPU, memory, disk and service health in Debian. In B, use Proxmox host graphs for physical host pressure. Start with local retention. Add optional streaming to Pi 5 on TCP 19999 with a separate BWS stream key and a specific source match. Place the receiver outside VPS conditional. <a href="https://learn.netdata.cloud/docs/netdata-parents/parent-child-configuration-reference">Netdata streaming configuration</a>.</td></tr>
+</tbody></table></div>
+<p>Restrict exit-node forwarding from the tailnet to local prefixes. Preserve the local IPv6 and multicast paths that Matter and OTBR need. Keep services private to the LAN and tailnet policy. Check each service from allowed and disallowed paths. <a href="https://docs.docker.com/engine/network/packet-filtering-firewalls/">Docker firewall behavior</a>.</p>
+<h3>Matter, Thread and Sonoff placement</h3>
+<figure aria-label="Matter controller and device paths"><div class="map"><div class="flow local"><span class="node">Home Assistant</span><span class="edge"><span>WebSocket</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Matter Server</span></div><div class="flow local"><span class="node">Matter Server</span><span class="edge"><span>LAN IPv6 and mDNS</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Matter over Wi-Fi</span></div><div class="flow local"><span class="node">Matter Server</span><span class="edge"><span>IPv6 to Thread prefix</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">OpenThread Border Router</span></div><div class="flow local"><span class="node">OpenThread Border Router</span><span class="edge"><span>USB serial</span><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4h97m-4-3 4 3-4 3"/></svg></span><span class="node">Sonoff Thread radio</span></div></div><figcaption>The Sonoff radio communicates with Thread devices over the Thread mesh.</figcaption></figure>
+<ol>
+<li>Read the model from the Sonoff label. Check its OpenThread RCP support and firmware version. Sonoff lists OpenThread RCP for Dongle-PMG24 and ZBDongle-E. The ZBDongle-P listing covers Zigbee. Use the exact model and a stable USB device path in the design inputs. <a href="https://dongle.sonoff.tech/guide/dongle-pmg24/supported_firmware/">Sonoff firmware compatibility</a>.</li>
+<li>In A, run Home Assistant, Matter.js Server and OTBR with Linux host networking. Give OTBR access to the Sonoff serial device and the required network interface and TUN device. Enable the OTBR REST API for the Home Assistant integration. Keep the Matter WebSocket and OTBR API on local or restricted listeners. Connect Home Assistant to Matter.js at <code>ws://127.0.0.1:5580/ws</code>. Preserve the Matter and OTBR state on disk. <a href="https://github.com/matter-js/matterjs-server/blob/main/docs/docker.md">Matter.js Docker</a>, <a href="https://openthread.io/guides/border-router/build-docker">OpenThread Docker</a>, <a href="https://www.home-assistant.io/integrations/otbr/">HA OTBR integration</a>.</li>
+<li>In B, pass the Sonoff USB radio to <code>wyse5070-ha</code>. Install the OTBR and Matter integrations in HAOS. Use their managed apps. Set the Sonoff radio path and firmware settings in the OTBR app. Keep the Matter Server and OTBR in the HAOS guest. <a href="https://www.home-assistant.io/integrations/thread/">Home Assistant Thread setup</a>, <a href="https://www.home-assistant.io/integrations/matter/">Matter support</a>.</li>
+<li>In A, the exit node and OTBR share Debian’s network stack. Check the actual Thread route from Matter Server after you enable forwarding. For router advertisements on a forwarding interface, the Matter.js guide describes <code>accept_ra=2</code> when the kernel owns that setting. If a network manager owns it, configure the manager. Test sleepy Thread sensor reports and recovery across a reboot. Consider B if the host routing or firewall changes make Thread unreliable. <a href="https://github.com/matter-js/matterjs-server/blob/main/docs/os_requirements.md">Matter.js Linux requirements</a>.</li>
+</ol>
+<h3>Pairing order and Apple Home</h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Comparison table"><table><thead><tr><th scope="col">Order</th><th scope="col">Steps</th><th scope="col">Trade-off</th></tr></thead><tbody>
+<tr><td><strong>Home Assistant first · recommended now</strong></td><td>Create the Thread network through OTBR. Send its credentials to the iPhone from the Home Assistant Companion app. Add a new Matter device there. For Wi-Fi, start with the device and iPhone on the Wyse5070 LAN. To add Apple Home, use <strong>Share device</strong> in Home Assistant, then pair with the shared code.</td><td>Works with the current Sonoff plan once the firmware and OTBR pass. Home Assistant automations can run from day one. Test whether the iPhone and accessory support local Apple Home pairing with the third-party border router.</td></tr>
+<tr><td><strong>Apple Home first</strong></td><td>Add the Matter device in Apple Home. Use its sharing flow, then add it as <strong>already in use</strong> in the Home Assistant Companion app. For Thread, provide a compatible border router and make sure the iPhone can use its network.</td><td>Fits a household that sets up and manages accessories in Apple Home first. Local Matter control can work on iOS 18 or later without an Apple home hub. Thread pairing depends on the iPhone, accessory and border router.</td></tr>
+</tbody></table></div>
+<p>The sharing flow gives each app its own Matter connection. It keeps one accessory entry in Apple Home. For selected Home Assistant entities that do not use Matter, add <strong>HomeKit Bridge</strong> and scan its QR code in Apple Home. The bridge uses LAN mDNS and TCP 21063 by default. Remote Apple Home access is a later home hub decision. Test private remote access through the Home Assistant Companion app and Tailscale now. <a href="https://www.home-assistant.io/integrations/matter/#sharing-a-device-across-platforms">Matter sharing</a>, <a href="https://www.home-assistant.io/integrations/thread/">Thread credentials</a>, <a href="https://support.apple.com/en-is/102135">Apple Matter pairing</a>, <a href="https://support.apple.com/en-ca/guide/iphone/iphcbaf7e8f3/ios/27">Apple remote access</a>, <a href="https://www.home-assistant.io/integrations/homekit/">HomeKit Bridge</a>.</p>
+<h3>Ansible and operator tasks</h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Comparison table"><table><thead><tr><th scope="col">Area</th><th scope="col">Ansible or repository</th><th scope="col">Operator or app</th></tr></thead><tbody>
+<tr><td>Machine and guests</td><td>Add <code>playbook_wyse5070.yml</code>, <code>vars/wyse5070.yml</code> and <code>files/wyse5070/</code>. Target bare-metal Debian in A or the Debian guest in B. Add <code>playbook_wyse5070_proxmox.yml</code> and a host inventory group only for B. Pin guest images, check checksums and create disks only when absent.</td><td>Check SSD and RAM. Install the selected base OS and establish trusted SSH access. Set LAN reservations and attach the Sonoff radio.</td></tr>
+<tr><td>Services and network</td><td>Reuse BWS, the container role and the Tailscale join tasks. Gate Traefik-only tasks behind a default-on option. Manage Debian packages, firewall, Compose, images and persistent data. In A, manage Matter.js and OTBR configuration.</td><td>Supply BWS values and approve the exit node. Change router DHCP and DNS after direct Pi-hole tests. Verify the Sonoff firmware and flash the correct RCP image if required.</td></tr>
+<tr><td>Smart home</td><td>Manage Home Assistant Container and approved YAML in A. In B, manage VM creation, startup and backups. Test the Home Assistant endpoint in both layouts.</td><td>Onboard the Home Assistant owner. Confirm device logins, pairings, app approvals, Thread credential transfer and Matter sharing. Use Apple Home for its rooms, bridge pairing and household access. Keep pairing codes and app-managed state outside Git.</td></tr>
+</tbody></table></div>
+<h3>Recovery and upkeep</h3>
+<ul>
+<li>Keep encrypted backups outside the Wyse. In A, back up Home Assistant configuration and app state, Matter fabric data, OTBR Thread state, Pi-hole, Tailscale and the deployment inputs. In B, back up both VMs and schedule Home Assistant backups. Check what each backup includes and keep recovery keys separately. <a href="https://pve.proxmox.com/pve-docs/pve-admin-guide.pdf">Proxmox backup guide</a>, <a href="https://www.home-assistant.io/common-tasks/general/backups/">Home Assistant backups</a>.</li>
+<li>Test a restore on an isolated network. Keep the production instance offline before the restored system joins the Wyse5070 LAN. Check existing Matter pairings, a Thread route and the HomeKit Bridge identity. Record any required re-pairing.</li>
+<li>If Pi-hole fails, restore router DNS and renew client leases. If the Wyse5070 exit node fails, deselect it or choose another exit node. Watch disk space, backup age, SMART, memory pressure and DNS failures.</li>
+</ul>
+<h2 id="section-6-implementation-phases">6. Implementation phases</h2>
+<ol class="rollout" aria-label="Rollout sequence"><li>Bootstrap</li><li>Utility services</li><li>Smart home</li><li>Operations</li></ol>
+<ol>
+<li><strong>Bootstrap.</strong> Record the chosen layout in README. Add inventory, host variables and selected provisioning tasks. Run lint, syntax and idempotence checks.</li>
+<li><strong>Utility services.</strong> Validate Compose in Linux CI with test inputs and no live enrollment. Test DNS over TCP and UDP, DHCP rollback and Wyse5070 exit egress. Record the initial resource measurements.</li>
+<li><strong>Smart home.</strong> Pair one Wi-Fi device, then one Thread device. Test control and sensor reports after a restart with the exit node active. Test private Companion access and optional Apple Home sharing. In B, verify HAOS stays online during a Debian guest reboot.</li>
+<li><strong>Operations.</strong> Verify backup timestamps and run an isolated restore. Add the Wyse5070 link to Pi 5 Homepage and enable optional metrics only after the standalone site passes.</li>
+</ol>
+<h2 id="section-7-decision-log">7. Decision log</h2>
+<ul>
+<li>2026-12-01. The request sets the Wyse hardware, local services and native Apple Home goal.</li>
+<li>2026-12-02. The owner confirmed the two layouts and requested both pairing orders. The owner has a Sonoff Thread dongle and no Apple home hub. Home Assistant first and a Debian trial are recommendations. The owner selected bare-metal Debian and Docker. Layout B remains a comparison.</li>
+</ul>
+<h2 id="section-8-open-questions-for-installation">8. Open questions for installation</h2>
+<ul>
+<li>Read the exact Sonoff model and current firmware. Verify the first Matter Wi-Fi and Thread accessory types.</li>
+<li>Check the installed OS, SSD health and BIOS settings when the Wyse arrives.</li>
+<li>Select independent backup storage. Record Wyse5070 LAN and BWS values outside Git.</li>
+</ul>
+<section class="quiz" aria-labelledby="check" hidden id="quiz-section">
+<h2 id="check">Comprehension check</h2>
+<div id="quiz" class="quiz"></div>
+<div class="tools"><output id="score" aria-live="polite"></output><button type="button" id="reset">Reset answers</button></div>
+</section>
+</article>
+</main>
+<footer><div class="frame"><a href="design/2026-12-01-wyse5070-homelab.md">Markdown design source</a></div></footer>
+<script>
+const page = document.documentElement;
+const theme = document.querySelector('#theme');
+const preference = matchMedia('(prefers-color-scheme: dark)');
+function updateThemeLabel() {
+  const dark = page.dataset.theme ? page.dataset.theme === 'dark' : preference.matches;
+  theme.textContent = dark ? 'Use light theme' : 'Use dark theme';
+}
+theme.hidden = false;
+theme.addEventListener('click', () => {
+  const dark = page.dataset.theme ? page.dataset.theme === 'dark' : preference.matches;
+  page.dataset.theme = dark ? 'light' : 'dark';
+  updateThemeLabel();
+});
+preference.addEventListener('change', updateThemeLabel);
+updateThemeLabel();
+
+const questions = [{"question": "What takes the place of a managed Matter Server app in layout A?", "options": [{"text": "A standalone Matter.js Server container", "correct": true, "feedback": "Home Assistant connects to the self-managed Matter.js Server over WebSocket."}, {"text": "The HomeKit Bridge", "correct": false, "feedback": "HomeKit Bridge exports selected entities to Apple Home. Matter uses its own controller."}, {"text": "The Sonoff radio", "correct": false, "feedback": "The radio communicates over Thread. A separate server controls Matter devices."}, {"text": "Pi-hole", "correct": false, "feedback": "Pi-hole provides LAN DNS. It has no role in Matter control."}]}, {"question": "Where does the Sonoff radio attach in layout B?", "options": [{"text": "The HAOS guest through USB passthrough", "correct": true, "feedback": "The managed OTBR app in HAOS uses the radio."}, {"text": "The Debian guest", "correct": false, "feedback": "Debian runs utilities in layout B. HAOS owns the Thread radio."}, {"text": "The Apple home hub", "correct": false, "feedback": "The proposed Thread border router uses the Sonoff radio on the Wyse."}, {"text": "The Pi 5", "correct": false, "feedback": "Thread uses the Sonoff radio on Wyse5070."}]}, {"question": "Which pairing order fits the current Wyse5070 setup?", "options": [{"text": "Home Assistant first, then share with Apple Home if needed", "correct": true, "feedback": "You can start with the Sonoff radio and OTBR without an Apple home hub."}, {"text": "Apple Home first because Matter requires an Apple controller", "correct": false, "feedback": "Home Assistant can commission and control Matter devices directly."}, {"text": "HomeKit Bridge first for every Matter device", "correct": false, "feedback": "Matter multi-admin shares a device directly between the two systems."}, {"text": "Tailscale first because it carries discovery traffic", "correct": false, "feedback": "Matter commissioning uses the Wyse5070 LAN and the local Thread border router."}]}, {"question": "What proves that the Docker layout works with the exit node enabled?", "options": [{"text": "Both Matter types respond and Thread sensors report after a reboot", "correct": true, "feedback": "The test exercises discovery, IPv6 routing and sensor reports after startup."}, {"text": "The Matter Server appears in Docker Compose", "correct": false, "feedback": "A running process alone says little about device communication."}, {"text": "The Tailscale client shows a Wyse5070 exit node", "correct": false, "feedback": "That checks exit-node registration. Device control and reports need their own tests."}, {"text": "The SSD has at least 20 GiB free", "correct": false, "feedback": "Free disk space helps keep the host healthy. It cannot prove Thread connectivity."}]}];
+const score = document.querySelector('#score');
+const quiz = document.querySelector('#quiz');
+const answers = new Map();
+const resetOptions = [];
+function updateScore() {
+  const correct = [...answers.values()].filter(Boolean).length;
+  score.textContent = correct + ' / ' + questions.length + ' correct · ' + answers.size + ' answered';
+}
+questions.forEach(({question, options}, index) => {
+  const fieldset = document.createElement('fieldset');
+  const legend = document.createElement('legend');
+  legend.textContent = question;
+  fieldset.append(legend);
+  const feedback = document.createElement('div');
+  feedback.className = 'feedback';
+  feedback.setAttribute('aria-live', 'polite');
+  const shuffled = [...options];
+  for (let pos = shuffled.length - 1; pos > 0; pos -= 1) {
+    const swap = Math.floor(Math.random() * (pos + 1));
+    [shuffled[pos], shuffled[swap]] = [shuffled[swap], shuffled[pos]];
+  }
+  const buttons = shuffled.map(({text, correct, feedback: detail}, pos) => {
+    const button = document.createElement('button');
+    const label = String.fromCharCode(65 + pos) + '. ' + text;
+    button.className = 'option';
+    button.type = 'button';
+    function clear() {
+      button.textContent = label;
+      button.setAttribute('aria-pressed', 'false');
+      delete button.dataset.result;
+    }
+    clear();
+    resetOptions.push(clear);
+    button.addEventListener('click', () => {
+      buttons.forEach(option => option.clear());
+      button.setAttribute('aria-pressed', 'true');
+      button.dataset.result = correct ? 'correct' : 'incorrect';
+      button.textContent = (correct ? '✓ ' : '× ') + label;
+      feedback.className = 'feedback ' + button.dataset.result;
+      feedback.textContent = detail;
+      answers.set(index, correct);
+      updateScore();
+    });
+    fieldset.append(button);
+    return {clear, button};
+  });
+  fieldset.append(feedback);
+  quiz.append(fieldset);
+  resetOptions.push(() => { feedback.textContent = ''; });
+});
+document.querySelector('#reset').addEventListener('click', () => {
+  answers.clear();
+  resetOptions.forEach(clear => clear());
+  updateScore();
+});
+document.querySelector('#quiz-section').hidden = false;
+updateScore();
+</script>
+</body>
+</html>

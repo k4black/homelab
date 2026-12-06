@@ -1,0 +1,96 @@
+{% set pi5 = 'pi5.' ~ tailscale_tailnet_name ~ '.ts.net' %}
+{% set wyse5070 = 'wyse5070.' ~ tailscale_tailnet_name ~ '.ts.net' %}
+{% set remote_widget = 'http://127.0.0.1:9' %}
+{% set wyse5070_is_local = device_name == 'wyse5070' %}
+- Wyse5070 Servers:
+{% for metric, title in [('info', 'Info'), ('cpu', 'CPU'), ('memory', 'Memory'), ('containers', 'Containers')] %}
+    - Wyse5070 {{ title }}:
+        widget:
+          type: glances
+          version: 4
+          url: {{ 'http://127.0.0.1:61208' if wyse5070_is_local else remote_widget }}
+          metric: {{ metric }}
+{% endfor %}
+- Wyse5070 Services:
+    - Home Assistant:
+        icon: home-assistant
+        href: https://{{ wyse5070 }}/
+    - Matter Server:
+        icon: mdi-access-point
+    - Homepage:
+        icon: homepage
+        href: https://{{ wyse5070 }}:8443/
+- Wyse5070 Network:
+    - Pi-hole:
+        icon: pi-hole
+        widget:
+          type: pihole
+          version: 6
+          url: {{ 'http://127.0.0.1:8053' if wyse5070_is_local else remote_widget }}
+{% if device_name == 'wyse5070' %}
+          key: "{% raw %}{{HOMEPAGE_VAR_WYSE5070_PIHOLE_PASSWORD}}{% endraw %}"
+        href: http://{{ de_lan_ipv4 }}:8053/admin/
+{% endif %}
+    - Tailscale:
+        icon: tailscale
+    - Netdata:
+        icon: netdata
+        widget:
+          type: netdata
+          url: {{ 'http://127.0.0.1:19999' if wyse5070_is_local else remote_widget }}
+{% if device_name == 'wyse5070' %}
+        href: http://{{ de_lan_ipv4 }}:19999/
+{% endif %}
+    - Glances:
+        icon: glances
+{% if bws.de_thread_device | default('') %}
+    - OpenThread Border Router:
+        icon: mdi-router-wireless
+{% endif %}
+{% if device_name == 'wyse5070' %}
+{% set pi5_widgets = {'Pi-hole': 'pihole', 'MySpeed': 'myspeed', 'Netdata': 'netdata', 'Traefik': 'traefik', 'Transmission': 'transmission'} %}
+- Servers:
+{% for metric, title in [('info', 'Info'), ('cpu', 'CPU'), ('memory', 'Memory'), ('containers', 'Containers')] %}
+    - Pi 5 {{ title }}:
+        widget:
+          type: glances
+          version: 4
+          url: {{ remote_widget }}
+          metric: {{ metric }}
+{% endfor %}
+{% set pi5_groups = {
+  'Services': [('Anki', 'anki', '8765'), ('Hermes', 'mdi-robot-happy', '9119'), ('Pi-hole', 'pi-hole', '8053/admin/')],
+  'Media': [('FlareSolverr', 'flaresolverr', '8191'), ('Jellyfin', 'jellyfin', '8096'), ('Prowlarr', 'prowlarr', '9696'), ('Radarr', 'radarr', '7878'), ('Sonarr', 'sonarr', '8989'), ('Transmission', 'transmission', '9091')],
+  'Storage': [('Filebrowser', 'filebrowser', '8181'), ('Time Machine', 'apple', '')],
+  'Networking': [('Cloudflare DDNS', 'cloudflare', ''), ('DuckDNS', 'duckdns', ''), ('Tailscale', 'tailscale', ''), ('Traefik', 'traefik', '8080')],
+  'Monitoring': [('Glances', 'glances', '61208'), ('MySpeed', 'myspeed', '5216'), ('Netdata', 'netdata', '19999/v3')],
+} %}
+{% for group, cards in pi5_groups.items() %}
+- {{ group }}:
+{% for name, icon, address in cards %}
+    - {{ name }}:
+        icon: {{ icon }}
+{% if name in pi5_widgets %}
+        widget:
+          type: {{ pi5_widgets[name] }}
+          url: {{ remote_widget }}
+{% if name == 'Pi-hole' %}
+          version: 6
+{% endif %}
+{% endif %}
+{% if address %}
+        href: http://{{ pi5 }}:{{ address }}
+{% endif %}
+{% endfor %}
+{% if group == 'Monitoring' %}
+    - Homepage:
+        icon: homepage
+        href: https://{{ pi5 }}/
+{% endif %}
+{% endfor %}
+{% else %}
+- Monitoring:
+    - Homepage:
+        icon: homepage
+        href: https://{{ pi5 }}/
+{% endif %}
